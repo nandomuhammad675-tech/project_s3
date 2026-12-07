@@ -11,67 +11,67 @@ import 'package:si_kesa/widgets/app_header.dart';
 import 'package:si_kesa/widgets/dialog_keluar.dart';
 import 'package:si_kesa/widgets/sub_page_header.dart';
 
-class ProfilSiswaScreen extends StatefulWidget {
-  final bool showBack;
-  final VoidCallback? onBack;
-  const ProfilSiswaScreen({super.key, this.showBack = true, this.onBack});
+class ProfilSiswaScreen extends StatefulWidget {  // halaman profil akun siswa untuk wali
+  final bool showBack;  // penanda apakah tombol kembali ditampilkan
+  final VoidCallback? onBack;  // aksi khusus saat tombol kembali ditekan
+  const ProfilSiswaScreen({super.key, this.showBack = true, this.onBack});  // konstruktor halaman profil siswa
 
   @override
-  State<ProfilSiswaScreen> createState() => _ProfilSiswaScreenState();
+  State<ProfilSiswaScreen> createState() => _ProfilSiswaScreenState();  // buat instance state layar profil
 }
 
-class _ProfilSiswaScreenState extends State<ProfilSiswaScreen> {
-  late Future<SiswaModel> _profil = WaliService.profil();
-  bool _tampilSandi = false;
+class _ProfilSiswaScreenState extends State<ProfilSiswaScreen> {  // pengelola state halaman profil siswa
+  late Future<SiswaModel> _profil = WaliService.profil();  // permintaan awal data profil siswa
+  bool _tampilSandi = false;  // status tampil atau tersembunyi untuk kata sandi
 
-  void _muatUlang() {
-    setState(() {
-      _profil = WaliService.profil(refresh: true);
+  void _muatUlang() {  // muat ulang profil siswa secara paksa dari API
+    setState(() {  // picu build ulang dengan data terbaru
+      _profil = WaliService.profil(refresh: true);  // ambil profil terbaru tanpa cache
     });
   }
 
-  Future<void> _keluar() async {
+  Future<void> _keluar() async {  // proses keluar akun setelah konfirmasi pengguna
     // Konfirmasi dulu (sesuai dokumen)
-    final yakin = await tampilkanDialogKeluar(context);
+    final yakin = await tampilkanDialogKeluar(context);  // tampilkan dialog konfirmasi keluar
 
-    if (yakin != true) return;
+    if (yakin != true) return;  // batalkan jika pengguna tidak menyetujui
     await AuthService.keluar(); // hapus token tersimpan
-    if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
+    if (!mounted) return;  // hentikan jika widget sudah tidak aktif
+    Navigator.of(context).pushAndRemoveUntil(  // arahkan ke layar login dan hapus riwayat rute
+      MaterialPageRoute(builder: (_) => const LoginScreen()),  // tujuan halaman masuk akun
+      (route) => false,  // hapus seluruh halaman sebelumnya dari stack
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) {  // bangun tampilan utama halaman profil akun
     final tinggi = AppHeader.tinggi(context); // tinggi header gelombang
-    return Scaffold(
-      body: Column(
+    return Scaffold(  // kerangka utama layar
+      body: Column(  // susun area konten di atas dan tombol keluar di bawah
         children: [
-          Expanded(child: Stack(children: [
-Positioned.fill(child: FutureBuilder<SiswaModel>(
+          Expanded(child: Stack(children: [  // isi ruang tersisa dengan konten dan header
+Positioned.fill(child: FutureBuilder<SiswaModel>(  // bangun UI sesuai status pemuatan profil
               future: _profil,
               builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return Padding(padding: EdgeInsets.only(top: tinggi), child: const LoadingIndicator());
+                if (snap.connectionState != ConnectionState.done) {  // tampilkan loading selama profil dimuat
+                  return Padding(padding: EdgeInsets.only(top: tinggi), child: const LoadingIndicator());  // indikator muat dengan jarak dari header
                 }
-                if (snap.hasError) {
+                if (snap.hasError) {  // tampilkan galat jika permintaan profil gagal
                   return Padding(
                     padding: EdgeInsets.only(top: tinggi),
-                    child: ErrorState(message: pesanDariError(snap.error!), onRetry: _muatUlang),
+                    child: ErrorState(message: pesanDariError(snap.error!), onRetry: _muatUlang),  // widget galat dengan tombol coba lagi
                   );
                 }
-                final s = snap.data!;
-                return SingleChildScrollView(
+                final s = snap.data!;  // ambil data profil siswa
+                return SingleChildScrollView(  // wadah gulir vertikal untuk detail profil
                   padding: EdgeInsets.fromLTRB(24, 28 + tinggi, 24, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Center(child: _avatar()),
+                      Center(child: _avatar()),  // tampilkan ikon avatar di tengah
                       const SizedBox(height: 12),
                       Center(
-                        child: Text(
+                        child: Text(  // tampilkan nama lengkap siswa
                           s.nama,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -82,25 +82,25 @@ Positioned.fill(child: FutureBuilder<SiswaModel>(
                         ),
                       ),
                       const SizedBox(height: 28),
-                      _label('NISN'),
-                      _kolom(s.nisn),
+                      _label('NISN'),  // label kolom NISN
+                      _kolom(s.nisn),  // nilai NISN siswa
                       const SizedBox(height: 14),
-                      _label('Kelas'),
-                      _kolom(s.namaKelas),
+                      _label('Kelas'),  // label kolom kelas
+                      _kolom(s.namaKelas),  // nama kelas siswa
                       const SizedBox(height: 14),
-                      _label('Kata Sandi'),
+                      _label('Kata Sandi'),  // label kolom kata sandi
                       // Kata sandi tampilan = NISN (keputusan sekolah; bukan password tersimpan di server)
-                      _kolom(
-                        _tampilSandi ? s.nisn : '*' * s.nisn.length,
-                        akhir: IconButton(
+                      _kolom(  // kotak tampilan kata sandi dengan tombol mata
+                        _tampilSandi ? s.nisn : '*' * s.nisn.length,  // tampilkan asli atau samarkan dengan bintang
+                        akhir: IconButton(  // tombol ganti visibilitas kata sandi
                           icon: Icon(
                             _tampilSandi
                                 ? Icons.visibility_outlined
                                 : Icons.visibility_off_outlined,
                             color: AppColors.textDark,
                           ),
-                          onPressed: () =>
-                              setState(() => _tampilSandi = !_tampilSandi),
+                          onPressed: () =>  // balik status tampil kata sandi saat ditekan
+                              setState(() => _tampilSandi = !_tampilSandi),  // perbarui tampilan kata sandi
                         ),
                       ),
                     ],
@@ -108,18 +108,18 @@ Positioned.fill(child: FutureBuilder<SiswaModel>(
                 );
               },
             )),
-Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Profil Akun', showBack: widget.showBack, onBack: widget.onBack)),
+Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Profil Akun', showBack: widget.showBack, onBack: widget.onBack)),  // header gelombang tetap di atas
 ])),
           // Tombol Keluar Akun menempel di bawah (tetap tersedia walau data gagal dimuat)
-          SafeArea(
+          SafeArea(  // jaga jarak tombol dari area navigasi bawah
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
               child: SizedBox(
                 width: double.infinity,
                 height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: _keluar,
+                child: ElevatedButton.icon(  // tombol merah untuk keluar dari akun
+                  onPressed: _keluar,  // panggil fungsi konfirmasi keluar saat ditekan
                   icon: const Icon(Icons.logout, size: 20),
                   label: const Text(
                     'Keluar Akun',
@@ -142,7 +142,7 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Profil Akun',
     );
   }
 
-  Widget _avatar() {
+  Widget _avatar() {  // bangun avatar lingkaran hijau dengan ikon orang
     return Container(
       width: 96,
       height: 96,
@@ -164,7 +164,7 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Profil Akun',
     );
   }
 
-  Widget _label(String text) {
+  Widget _label(String text) {  // bangun teks label di atas kotak isian
     return Padding(
       padding: const EdgeInsets.only(bottom: 6, left: 4),
       child: Text(
@@ -178,7 +178,7 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Profil Akun',
     );
   }
 
-  Widget _kolom(String isi, {Widget? akhir}) {
+  Widget _kolom(String isi, {Widget? akhir}) {  // bangun kotak baca-saja untuk satu informasi
     return Container(
       height: 46,
       padding: const EdgeInsets.only(left: 14, right: 4),
@@ -196,7 +196,7 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Profil Akun',
               style: const TextStyle(fontSize: 13, color: AppColors.textHint),
             ),
           ),
-          ?akhir,
+          ?akhir,  // sisipkan widget tambahan di kanan jika ada
         ],
       ),
     );

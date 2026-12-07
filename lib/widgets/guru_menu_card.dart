@@ -3,14 +3,14 @@ import 'package:si_kesa/config/theme_config.dart';
 
 /// Kartu menu "Akses Cepat" Guru: latar putih, garis tepi dan bayangan berwarna.
 /// [onTap] null = menu dimatikan (mis. Guru belum menjadi wali kelas).
-class GuruMenuCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final VoidCallback? onTap;
+class GuruMenuCard extends StatelessWidget {  // kartu menu akses cepat di beranda guru
+  final String title;  // judul utama menu
+  final String subtitle;  // deskripsi singkat fungsi menu
+  final IconData icon;  // ikon representasi menu
+  final Color color;  // warna aksen ikon, bingkai, dan bayangan
+  final VoidCallback? onTap;  // aksi saat kartu diketuk atau null bila nonaktif
 
-  const GuruMenuCard({
+  const GuruMenuCard({  // konstruktor kartu menu guru
     super.key,
     required this.title,
     required this.subtitle,
@@ -20,15 +20,15 @@ class GuruMenuCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(12);
-    return Semantics(
+  Widget build(BuildContext context) {  // bangun tampilan kartu menu dengan aksesibilitas
+    final radius = BorderRadius.circular(12);  // samakan sudut membulat wadah dan efek riak
+    return Semantics(  // beri informasi tombol untuk pembaca layar
       button: true,
       enabled: onTap != null,
       label: '$title. $subtitle',
-      child: Opacity(
+      child: Opacity(  // redupkan tampilan jika menu sedang dimatikan
         opacity: onTap == null ? 0.45 : 1,
-        child: Container(
+        child: Container(  // bingkai kartu putih dengan tepi berwarna
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: radius,
@@ -41,9 +41,9 @@ class GuruMenuCard extends StatelessWidget {
               ),
             ],
           ),
-          child: Material(
+          child: Material(  // lapisan material agar efek sentuh terlihat
             color: Colors.transparent,
-            child: InkWell(
+            child: InkWell(  // area interaksi sentuh pada kartu menu
               borderRadius: radius,
               onTap: onTap,
               child: Padding(
@@ -51,13 +51,13 @@ class GuruMenuCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
+                    CircleAvatar(  // lingkaran berwarna sebagai wadah ikon menu
                       radius: 22,
                       backgroundColor: color,
                       child: Icon(icon, color: Colors.white, size: 26),
                     ),
                     const SizedBox(height: 8),
-                    FittedBox(
+                    FittedBox(  // perkecil judul otomatis jika terlalu panjang
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
@@ -71,7 +71,7 @@ class GuruMenuCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Row(
+                    Row(  // susun deskripsi singkat dan ikon panah kanan
                       children: [
                         Expanded(
                           child: Text(
@@ -81,7 +81,7 @@ class GuruMenuCard extends StatelessWidget {
                             style: const TextStyle(fontSize: 11, color: AppColors.textDark),
                           ),
                         ),
-                        const Icon(Icons.chevron_right, size: 20, color: AppColors.textDark),
+                        const Icon(Icons.chevron_right, size: 20, color: AppColors.textDark),  // ikon panah penanda kartu bisa dibuka
                       ],
                     ),
                   ],

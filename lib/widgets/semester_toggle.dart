@@ -3,13 +3,13 @@ import 'package:si_kesa/config/theme_config.dart';
 
 /// Pemilih semester Ganjil/Genap (dipakai Rekap Nilai dan Riwayat Absen).
 /// [semesterAktif] diberi penanda "Berjalan".
-class SemesterToggle extends StatelessWidget {
-  final String tahunAjaran;
+class SemesterToggle extends StatelessWidget {  // kartu pemilih semester Ganjil atau Genap
+  final String tahunAjaran;  // label tahun ajaran yang ditampilkan di atas toggle
   final String semester; // 'ganjil' | 'genap'
-  final String? semesterAktif;
-  final ValueChanged<String> onChanged;
+  final String? semesterAktif;  // semester yang sedang berjalan untuk penanda label
+  final ValueChanged<String> onChanged;  // callback saat pengguna memilih semester lain
 
-  const SemesterToggle({
+  const SemesterToggle({  // konstruktor pemilih semester
     super.key,
     required this.tahunAjaran,
     required this.semester,
@@ -17,11 +17,11 @@ class SemesterToggle extends StatelessWidget {
     this.semesterAktif,
   });
 
-  static const _pilihan = [('ganjil', 'Ganjil'), ('genap', 'Genap')];
+  static const _pilihan = [('ganjil', 'Ganjil'), ('genap', 'Genap')];  // daftar pasangan nilai dan label semester
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context) {  // bangun tampilan kartu pemilih semester
+    return Container(  // kartu putih pembungkus info tahun ajaran dan toggle
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.white,
@@ -31,12 +31,12 @@ class SemesterToggle extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Row(  // header informasi tahun ajaran dengan ikon sekolah
             children: [
               const Icon(Icons.school_outlined,
                   size: 18, color: AppColors.textHint),
               const SizedBox(width: 8),
-              Text(
+              Text(  // tampilkan teks tahun ajaran aktif
                 'Tahun Ajaran $tahunAjaran',
                 style: const TextStyle(
                   fontSize: 13,
@@ -47,7 +47,7 @@ class SemesterToggle extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Container(
+          Container(  // wadah toggle pilihan semester Ganjil dan Genap
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: AppColors.toggleBg,
@@ -55,23 +55,23 @@ class SemesterToggle extends StatelessWidget {
               border: Border.all(color: AppColors.border),
             ),
             child: Row(
-              children: _pilihan.map((p) {
-                final aktif = semester == p.$1;
-                final berjalan = semesterAktif == p.$1;
+              children: _pilihan.map((p) {  // bangun tab untuk setiap opsi semester
+                final aktif = semester == p.$1;  // cek apakah semester ini sedang dipilih
+                final berjalan = semesterAktif == p.$1;  // cek apakah semester ini sedang berjalan
                 return Expanded(
-                  child: GestureDetector(
+                  child: GestureDetector(  // deteksi sentuhan untuk ganti semester
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => onChanged(p.$1),
-                    child: AnimatedContainer(
+                    onTap: () => onChanged(p.$1),  // kirim kode semester terpilih ke parent
+                    child: AnimatedContainer(  // animasi warna latar saat pindah semester
                       duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
-                        color: aktif ? AppColors.headerGreen : Colors.transparent,
+                        color: aktif ? AppColors.headerGreen : Colors.transparent,  // sorot hijau pada semester aktif
                         borderRadius: BorderRadius.circular(9),
                       ),
                       child: Column(
                         children: [
-                          Text(
+                          Text(  // nama semester Ganjil atau Genap
                             'Semester ${p.$2}',
                             style: TextStyle(
                               fontSize: 14,
@@ -81,7 +81,7 @@ class SemesterToggle extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
+                          Text(  // penanda "Berjalan" atau spasi agar tinggi tetap sejajar
                             berjalan ? 'Berjalan' : ' ',
                             style: TextStyle(
                               fontSize: 10,

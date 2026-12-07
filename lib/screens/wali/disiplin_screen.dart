@@ -9,63 +9,63 @@ import 'package:si_kesa/widgets/loading_indicator.dart';
 import 'package:si_kesa/widgets/app_header.dart';
 import 'package:si_kesa/widgets/sub_page_header.dart';
 
-class DisiplinSiswaScreen extends StatefulWidget {
-  final bool showBack;
-  final VoidCallback? onBack;
-  const DisiplinSiswaScreen({super.key, this.showBack = true, this.onBack});
+class DisiplinSiswaScreen extends StatefulWidget {  // halaman rekap catatan kedisiplinan siswa
+  final bool showBack;  // penanda apakah tombol kembali ditampilkan
+  final VoidCallback? onBack;  // aksi khusus saat tombol kembali ditekan
+  const DisiplinSiswaScreen({super.key, this.showBack = true, this.onBack});  // konstruktor halaman kedisiplinan
 
   @override
-  State<DisiplinSiswaScreen> createState() => _DisiplinSiswaScreenState();
+  State<DisiplinSiswaScreen> createState() => _DisiplinSiswaScreenState();  // buat instance state layar disiplin
 }
 
-class _DisiplinSiswaScreenState extends State<DisiplinSiswaScreen> {
-  late Future<_Data> _future = _muat();
+class _DisiplinSiswaScreenState extends State<DisiplinSiswaScreen> {  // pengelola state halaman kedisiplinan
+  late Future<_Data> _future = _muat();  // permintaan awal data profil dan disiplin
 
-  Future<_Data> _muat() async {
-    final profil = await WaliService.profil();
-    final hasil = await WaliService.disiplin();
-    return _Data(profil.nama, hasil.items);
+  Future<_Data> _muat() async {  // ambil profil anak dan daftar catatan disiplin
+    final profil = await WaliService.profil();  // muat data profil siswa
+    final hasil = await WaliService.disiplin();  // muat daftar catatan kedisiplinan
+    return _Data(profil.nama, hasil.items);  // gabung nama siswa dan daftar catatan
   }
 
-  void _muatUlang() {
-    setState(() {
-      _future = _muat();
+  void _muatUlang() {  // muat ulang data kedisiplinan dari server
+    setState(() {  // perbarui state untuk memicu FutureBuilder
+      _future = _muat();  // jalankan ulang permintaan data
     });
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) {  // bangun tampilan utama halaman kedisiplinan
     final tinggi = AppHeader.tinggi(context); // tinggi header gelombang
-    return Scaffold(
-      body: Stack(children: [
-Positioned.fill(child: FutureBuilder<_Data>(
+    return Scaffold(  // kerangka utama layar
+      body: Stack(children: [  // tumpuk daftar gulir di bawah header tetap
+Positioned.fill(child: FutureBuilder<_Data>(  // bangun tampilan sesuai status muat data
               future: _future,
               builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return Padding(padding: EdgeInsets.only(top: tinggi), child: const LoadingIndicator());
+                if (snap.connectionState != ConnectionState.done) {  // tampilkan indikator saat data dimuat
+                  return Padding(padding: EdgeInsets.only(top: tinggi), child: const LoadingIndicator());  // loading dengan jarak dari header
                 }
-                if (snap.hasError) {
+                if (snap.hasError) {  // tampilkan tampilan galat jika gagal muat
                   return Padding(
                     padding: EdgeInsets.only(top: tinggi),
-                    child: ErrorState(message: pesanDariError(snap.error!), onRetry: _muatUlang),
+                    child: ErrorState(message: pesanDariError(snap.error!), onRetry: _muatUlang),  // pesan error dengan tombol coba lagi
                   );
                 }
-                final d = snap.data!;
+                final d = snap.data!;  // ambil data nama dan daftar catatan
                 // Terbaru di atas
-                final data = [...d.items]..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+                final data = [...d.items]..sort((a, b) => b.tanggal.compareTo(a.tanggal));  // salin daftar lalu urutkan tanggal terbaru
 
-                return ListView(
+                return ListView(  // daftar vertikal catatan kedisiplinan
                   padding: EdgeInsets.fromLTRB(20, 24 + tinggi, 20, 24),
                   children: [
-                    if (data.isNotEmpty)
+                    if (data.isNotEmpty)  // tampilkan total catatan jika daftar tidak kosong
                       Padding(
                         padding: const EdgeInsets.only(left: 2, bottom: 2),
                         child: Text(
-                          '${data.length} catatan',
+                          '${data.length} catatan',  // tampilkan jumlah seluruh catatan
                           style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                         ),
                       ),
-                    if (data.isEmpty)
+                    if (data.isEmpty)  // tampilkan pesan kosong jika belum ada catatan
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 48),
                         child: Center(
@@ -75,19 +75,19 @@ Positioned.fill(child: FutureBuilder<_Data>(
                           ),
                         ),
                       )
-                    else
-                      ...data.map((x) => _item(d.nama, x)),
+                    else  // tampilkan seluruh kartu catatan kedisiplinan
+                      ...data.map((x) => _item(d.nama, x)),  // ubah tiap catatan menjadi widget kartu
                   ],
                 );
               },
             )),
-Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Rekap Kedisiplinan', showBack: widget.showBack, onBack: widget.onBack)),
+Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Rekap Kedisiplinan', showBack: widget.showBack, onBack: widget.onBack)),  // header gelombang tetap di atas
 ]),
     );
   }
 
-  Widget _item(String nama, DisiplinModel d) {
-    return Container(
+  Widget _item(String nama, DisiplinModel d) {  // bangun kartu satu catatan kedisiplinan
+    return Container(  // wadah kartu catatan berbayangan
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
@@ -100,7 +100,7 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Rekap Kedisip
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Nama siswa: paling menonjol
-          Text(
+          Text(  // tampilkan nama siswa di bagian atas kartu
             nama,
             style: const TextStyle(
               fontSize: 15,
@@ -110,7 +110,7 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Rekap Kedisip
           ),
           const SizedBox(height: 8),
           // Jenis pelanggaran sebagai label berwarna
-          Container(
+          Container(  // lencana berwarna untuk jenis pelanggaran
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: AppColors.accentRed.withValues(alpha: 0.10),
@@ -125,20 +125,20 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Rekap Kedisip
               ),
             ),
           ),
-          if (d.catatan.isNotEmpty) ...[
+          if (d.catatan.isNotEmpty) ...[  // tampilkan deskripsi catatan jika tidak kosong
             const SizedBox(height: 8),
-            Text(
+            Text(  // isi detail catatan dari guru
               d.catatan,
               style: const TextStyle(fontSize: 13, height: 1.35, color: AppColors.textDark),
             ),
           ],
           const SizedBox(height: 10),
-          Row(
+          Row(  // baris ikon kalender dan tanggal kejadian
             children: [
               const Icon(Icons.calendar_today_outlined, size: 13, color: AppColors.textMuted),
               const SizedBox(width: 5),
               Text(
-                DateFormatter.lengkap(d.tanggal),
+                DateFormatter.lengkap(d.tanggal),  // format tanggal kejadian secara lengkap
                 style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
               ),
             ],
@@ -149,8 +149,8 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Rekap Kedisip
   }
 }
 
-class _Data {
-  final String nama;
-  final List<DisiplinModel> items;
-  const _Data(this.nama, this.items);
+class _Data {  // penampung data gabungan layar kedisiplinan
+  final String nama;  // nama siswa pemilik catatan
+  final List<DisiplinModel> items;  // daftar catatan kedisiplinan siswa
+  const _Data(this.nama, this.items);  // konstruktor penampung data
 }

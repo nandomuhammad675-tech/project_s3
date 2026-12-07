@@ -3,4 +3,4 @@
 export 'berkas_helper_io.dart' if (dart.library.js_interop) 'berkas_helper_web.dart';
 
 /// Huruf, angka, dan minus saja (aman untuk nama berkas).
-String namaBerkasAman(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-');
+String namaBerkasAman(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-');  // ganti karakter non-alfanumerik dengan tanda hubung

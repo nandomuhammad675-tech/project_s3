@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:si_kesa/config/theme_config.dart';
 
-class SiswaDataCard extends StatelessWidget {
-  final String nama;
-  final String kelas;
-  final String nisn;
-  final String status;
+class SiswaDataCard extends StatelessWidget {  // kartu ringkasan identitas dan data diri siswa
+  final String nama;  // nama lengkap siswa
+  final String kelas;  // nama atau tingkat kelas siswa
+  final String nisn;  // nomor induk siswa nasional
+  final String status;  // status keaktifan siswa
   final String? waliKelas; // null = baris disembunyikan
 
-  const SiswaDataCard({
+  const SiswaDataCard({  // konstruktor kartu data diri siswa
     super.key,
     required this.nama,
     required this.kelas,
@@ -18,16 +18,16 @@ class SiswaDataCard extends StatelessWidget {
   });
 
   // Inisial dari dua kata pertama nama, misal "Aji Ariya" -> "AA"
-  String get _initials {
-    final parts = nama.trim().split(RegExp(r'\s+'));
-    final first = parts.isNotEmpty && parts[0].isNotEmpty ? parts[0][0] : '';
-    final second = parts.length > 1 ? parts[1][0] : '';
-    return (first + second).toUpperCase();
+  String get _initials {  // ambil huruf inisial maksimal dua kata dari nama
+    final parts = nama.trim().split(RegExp(r'\s+'));  // pecah nama berdasarkan spasi
+    final first = parts.isNotEmpty && parts[0].isNotEmpty ? parts[0][0] : '';  // ambil huruf awal kata pertama
+    final second = parts.length > 1 ? parts[1][0] : '';  // ambil huruf awal kata kedua jika ada
+    return (first + second).toUpperCase();  // gabungkan inisial dalam huruf kapital
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context) {  // bangun tampilan kartu data diri siswa
+    return Container(  // wadah luar kartu bernuansa krem dengan bayangan
       decoration: BoxDecoration(
         color: const Color(0xFFF3EFE3),
         borderRadius: BorderRadius.circular(10),
@@ -44,15 +44,15 @@ class SiswaDataCard extends StatelessWidget {
           // Judul kartu
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-            child: Row(
+            child: Row(  // baris header kartu berisi ikon orang dan judul
               children: const [
-                CircleAvatar(
+                CircleAvatar(  // ikon kecil penanda profil siswa
                   radius: 11,
                   backgroundColor: AppColors.textDark,
                   child: Icon(Icons.person, size: 15, color: Colors.white),
                 ),
                 SizedBox(width: 8),
-                Text(
+                Text(  // teks judul kartu data diri
                   'Data Diri Siswa',
                   style: TextStyle(
                     fontSize: 16,
@@ -64,7 +64,7 @@ class SiswaDataCard extends StatelessWidget {
             ),
           ),
           // Isi kartu (putih)
-          Container(
+          Container(  // kotak putih berisi biodata utama siswa
             width: double.infinity,
             margin: const EdgeInsets.fromLTRB(6, 0, 6, 6),
             padding: const EdgeInsets.all(14),
@@ -82,9 +82,9 @@ class SiswaDataCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Row(  // bagian atas berisi avatar inisial, nama, dan kelas
                   children: [
-                    Container(
+                    Container(  // lingkaran avatar berisi inisial nama siswa
                       width: 48,
                       height: 48,
                       alignment: Alignment.center,
@@ -93,7 +93,7 @@ class SiswaDataCard extends StatelessWidget {
                         shape: BoxShape.circle,
                         border: Border.all(color: AppColors.primary, width: 2),
                       ),
-                      child: Text(
+                      child: Text(  // tampilkan huruf inisial siswa
                         _initials,
                         style: const TextStyle(
                           fontSize: 18,
@@ -104,10 +104,10 @@ class SiswaDataCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
+                      child: Column(  // susun nama lengkap dan label kelas siswa
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          Text(  // tampilkan nama siswa satu baris dengan elipsis
                             nama,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -117,7 +117,7 @@ class SiswaDataCard extends StatelessWidget {
                               color: AppColors.textDark,
                             ),
                           ),
-                          Text(
+                          Text(  // tampilkan keterangan kelas siswa
                             'Kelas $kelas',
                             style: const TextStyle(
                               fontSize: 11,
@@ -131,9 +131,9 @@ class SiswaDataCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                _row('NISN', nisn),
-                _row('Status', status),
-                if (waliKelas != null) _row('Wali Kelas', waliKelas!),
+                _row('NISN', nisn),  // baris informasi NISN siswa
+                _row('Status', status),  // baris informasi status siswa
+                if (waliKelas != null) _row('Wali Kelas', waliKelas!),  // tampilkan wali kelas jika datanya tersedia
               ],
             ),
           ),
@@ -142,13 +142,13 @@ class SiswaDataCard extends StatelessWidget {
     );
   }
 
-  Widget _row(String label, String value) {
+  Widget _row(String label, String value) {  // bangun satu baris pasangan label dan nilai biodata
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
+      child: Row(  // sejajarkan label tetap, titik dua, dan isi nilai
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
+          SizedBox(  // lebar tetap agar tanda titik dua selalu lurus
             width: 92,
             child: Text(
               label,
@@ -168,7 +168,7 @@ class SiswaDataCard extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Text(
+            child: Text(  // nilai biodata yang dapat membungkus jika panjang
               value,
               style: const TextStyle(
                 fontSize: 13,
