@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:si_kesa/widgets/notifikasi.dart';
 import 'package:flutter/services.dart';
 import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/models/guru_disiplin_model.dart';
-import 'package:si_kesa/models/kelas_model.dart';
+import 'package:si_kesa/models/guru_model.dart';
 import 'package:si_kesa/models/mapel_model.dart';
 import 'package:si_kesa/models/nilai_guru_model.dart';
 import 'package:si_kesa/services/api_client.dart';
@@ -14,10 +13,12 @@ import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
 import 'package:si_kesa/widgets/loading_indicator.dart';
+import 'package:si_kesa/widgets/notifikasi.dart';
 
-/// Input Nilai Guru: pilih semester, kategori (UH/ASTS/ASAS), mata pelajaran, lalu isi nilai tiap siswa.
-/// Nilai yang sudah ada tampil dan diperbaiki lewat PUT; yang belum ada disimpan lewat POST.
-/// Hapus hanya untuk UH (ASTS/ASAS tidak bisa dihapus).
+/// Input Nilai Guru:
+/// - Guru Kelas: input/ubah mapel guru_kelas di kelasnya; mapel guru_mapel hanya lihat.
+/// - Guru Mapel: pilih kelas 1-6 (sesuai tingkat_berlaku), input/ubah khusus mapel ampuannya.
+/// - Poin 6: input/ubah/hapus dikunci hanya untuk semester yang sedang berjalan.
 class InputNilaiGuruScreen extends StatefulWidget {
   const InputNilaiGuruScreen({super.key});
 
@@ -28,7 +29,7 @@ class InputNilaiGuruScreen extends StatefulWidget {
 class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
   static const _jenisList = [('UH', 'UH'), ('ASTS', 'ASTS'), ('ASAS', 'ASAS')];
 
-  KelasModel? _kelas;
+  GuruModel? _guru;
   List<MapelModel> _mapel = const [];
   List<SiswaKelasModel> _siswa = const [];
   List<NilaiGuruBaris> _ada = const [];
@@ -36,6 +37,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
   final Map<int, TextEditingController> _isi = {};
   final _nomor = TextEditingController();
 
+  int? _idKelas;
   String _semester = 'ganjil';
   String _jenis = 'UH';
   int? _idMapel;
@@ -47,7 +49,19 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
   bool _menyimpan = false;
   Map<int, String> _salah = {};
   String? _pesanNomor;
-  int _versi = 0; // menolak jawaban lama bila pilihan diganti cepat
+  int _versi = 0;
+
+  MapelModel? get _mapelTerpilih {
+    if (_idMapel == null) return null;
+    for (final m in _mapel) {
+      if (m.id == _idMapel) return m;
+    }
+    return null;
+  }
+
+  bool get _terkunciSemester => _guru != null && _semester != _guru!.semesterAktif;
+  bool get _terkunciMapel => _mapelTerpilih != null && !_mapelTerpilih!.bisaInput;
+  bool get _terkunci => _terkunciSemester || _terkunciMapel;
 
   @override
   void initState() {
@@ -75,26 +89,49 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
       final h = await Future.wait<dynamic>([
         GuruService.me(),
         NilaiService.mapel(),
-        DisiplinService.siswa(),
       ]);
       if (!mounted) return;
-      final kelas = (h[0] as dynamic).kelas as KelasModel?;
+      final guru = h[0] as GuruModel;
       final mapel = h[1] as List<MapelModel>;
-      final siswa = h[2] as List<SiswaKelasModel>;
-      setState(() {
-        _kelas = kelas;
-        _mapel = mapel;
-        _siswa = siswa;
-        if (kelas != null && (kelas.semester == 'ganjil' || kelas.semester == 'genap')) {
-          _semester = kelas.semester;
+
+      int? idKelas;
+      if (guru.isGuruMapel) {
+        idKelas = guru.kelasAjar.isNotEmpty ? guru.kelasAjar.first.id : null;
+      } else {
+        idKelas = guru.kelas?.id;
+      }
+
+      List<SiswaKelasModel> siswa = const [];
+      if (guru.bisaMengajar && idKelas != null) {
+        siswa = await DisiplinService.siswa(idKelas: guru.isGuruMapel ? idKelas : null);
+      }
+      if (!mounted) return;
+
+      // Untuk Wali Kelas, pilih mapel pertama yang bisa diinput dulu bila ada.
+      MapelModel? defaultMapel;
+      for (final m in mapel) {
+        if (m.bisaInput) {
+          defaultMapel = m;
+          break;
         }
-        _idMapel = mapel.isEmpty ? null : mapel.first.id;
+      }
+      defaultMapel ??= mapel.isNotEmpty ? mapel.first : null;
+
+      setState(() {
+        _guru = guru;
+        _mapel = mapel;
+        _idKelas = idKelas;
+        _siswa = siswa;
+        _semester = guru.semesterAktif;
+        _idMapel = defaultMapel?.id;
         for (final s in siswa) {
           _isi.putIfAbsent(s.idSiswa, () => TextEditingController());
         }
         _memuat = false;
       });
-      _muatNilai();
+      if (guru.bisaMengajar && idKelas != null && _idMapel != null) {
+        _muatNilai();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -104,11 +141,38 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
     }
   }
 
-  /// [senyap] true = hanya menyegarkan data tersimpan (setelah simpan/hapus),
-  /// tanpa indikator dan tanpa menimpa isian di layar.
+  Future<void> _gantiKelas(int idKelasBaru) async {
+    if (idKelasBaru == _idKelas) return;
+    final versi = ++_versi;
+    setState(() {
+      _idKelas = idKelasBaru;
+      _memuatNilai = true;
+      _galatNilai = null;
+      _salah = {};
+    });
+    try {
+      final siswa = await DisiplinService.siswa(idKelas: idKelasBaru);
+      if (!mounted || versi != _versi) return;
+      setState(() {
+        _siswa = siswa;
+        for (final s in siswa) {
+          _isi.putIfAbsent(s.idSiswa, () => TextEditingController());
+        }
+      });
+      await _muatNilai();
+    } catch (e) {
+      if (!mounted || versi != _versi) return;
+      setState(() {
+        _galatNilai = pesanDariError(e);
+        _memuatNilai = false;
+      });
+    }
+  }
+
   Future<void> _muatNilai({bool senyap = false}) async {
     final idMapel = _idMapel;
-    if (idMapel == null) return;
+    final idKelas = _idKelas;
+    if (idMapel == null || idKelas == null) return;
     final versi = ++_versi;
     if (!senyap) {
       setState(() {
@@ -117,7 +181,11 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
       });
     }
     try {
-      final h = await NilaiService.daftar(idMapel: idMapel, semester: _semester);
+      final h = await NilaiService.daftar(
+        idKelas: _guru?.isGuruMapel == true ? idKelas : null,
+        idMapel: idMapel,
+        semester: _semester,
+      );
       if (!mounted || versi != _versi) return;
       setState(() {
         _ada = h;
@@ -137,7 +205,6 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
     }
   }
 
-  /// Nomor UH berikutnya (terbesar yang ada + 1).
   int _nomorBerikut() {
     var maks = 0;
     for (final b in _ada) {
@@ -146,7 +213,6 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
     return maks + 1;
   }
 
-  /// Nilai tersimpan untuk siswa pada pilihan sekarang (jenis, dan nomor bila UH).
   NilaiGuruBaris? _cari(int idSiswa) {
     final n = int.tryParse(_nomor.text.trim());
     for (final b in _ada) {
@@ -157,7 +223,6 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
     return null;
   }
 
-  /// Isi kolom nilai dari data tersimpan (kosong bila belum ada).
   void _isiUlang() {
     for (final s in _siswa) {
       _isi[s.idSiswa]?.text = _cari(s.idSiswa)?.nilai.toString() ?? '';
@@ -173,7 +238,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
   }
 
   Future<void> _simpan() async {
-    if (_menyimpan) return; // cegah ketukan ganda
+    if (_menyimpan || _terkunci) return;
     final idMapel = _idMapel;
     if (idMapel == null) {
       _info('Pilih mata pelajaran terlebih dahulu.', jenis: JenisNotifikasi.peringatan);
@@ -200,7 +265,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
         continue;
       }
       final lama = _cari(s.idSiswa);
-      if (lama != null && lama.nilai == n) continue; // tidak berubah
+      if (lama != null && lama.nilai == n) continue;
       tugas.add((s, n, lama));
     }
 
@@ -238,7 +303,6 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
         gagal++;
         pesanGagal ??= pesanDariError(e);
         salah[t.$1.idSiswa] = 'Belum tersimpan';
-        // Jaringan putus: berhenti, isian tetap di layar.
         if (e is ApiException && e.statusCode == null) break;
       }
     }
@@ -250,10 +314,14 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
     await _muatNilai(senyap: true);
     if (!mounted) return;
     setState(() {});
-    _info(gagal == 0 ? 'Nilai tersimpan' : 'Belum tersimpan ($gagal siswa). $pesanGagal', jenis: gagal == 0 ? JenisNotifikasi.berhasil : JenisNotifikasi.gagal);
+    _info(
+      gagal == 0 ? 'Nilai tersimpan' : 'Belum tersimpan ($gagal siswa). $pesanGagal',
+      jenis: gagal == 0 ? JenisNotifikasi.berhasil : JenisNotifikasi.gagal,
+    );
   }
 
   Future<void> _hapus(SiswaKelasModel s, NilaiGuruBaris b) async {
+    if (_terkunci) return;
     final ya = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -289,10 +357,9 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
     );
   }
 
-    Widget _isiLayar(double tinggiHeader) {
+  Widget _isiLayar(double tinggiHeader) {
     return LayoutBuilder(
       builder: (context, box) {
-        // Tinggi area kosong di bawah header, supaya loading/pesan tepat di tengah layar.
         final tengah = (box.maxHeight - tinggiHeader - 16 - 24).clamp(200.0, double.infinity).toDouble();
 
         Widget isi;
@@ -300,12 +367,20 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
           isi = SizedBox(height: tengah, child: const LoadingIndicator());
         } else if (_galat != null) {
           isi = SizedBox(height: tengah, child: ErrorState(message: _galat!, onRetry: _muatAwal));
-        } else if (_kelas == null) {
+        } else if (_guru == null || !_guru!.bisaMengajar) {
+          final pesan = _guru?.isGuruMapel == true
+              ? 'Mata pelajaran yang Anda ampu belum dikonfigurasi oleh Admin.'
+              : 'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.';
+          isi = SizedBox(
+            height: tengah,
+            child: EmptyState(message: pesan, icon: Icons.info_outline),
+          );
+        } else if (_guru!.isGuruMapel && _guru!.kelasAjar.isEmpty) {
           isi = SizedBox(
             height: tengah,
             child: const EmptyState(
-              message: 'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.',
-              icon: Icons.info_outline,
+              message: 'Belum ada kelas aktif yang sesuai dengan tingkat mata pelajaran Anda.',
+              icon: Icons.school_outlined,
             ),
           );
         } else {
@@ -322,10 +397,37 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
   }
 
   Widget _form() {
-    final ta = _kelas?.tahunAjaran ?? '';
+    final guru = _guru!;
+    final ta = guru.tahunAjaran;
+    final aktifSem = guru.semesterAktif;
+    String labelSem(String s) {
+      final nama = s == 'genap' ? 'Genap' : 'Ganjil';
+      final tag = s == aktifSem ? ' (Berjalan)' : '';
+      return '$nama $ta$tag'.trim();
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (guru.isGuruMapel) ...[
+          _kartu(
+            'Pilih Kelas (${guru.namaMapel ?? 'Mapel'})',
+            _dropdown<int>(
+              nilai: _idKelas,
+              petunjuk: 'Pilih Kelas',
+              pilihan: [
+                for (final k in guru.kelasAjar)
+                  (k.id, 'Kelas ${k.nama} (${k.jumlahSiswa} siswa)'),
+              ],
+              saatUbah: _menyimpan
+                  ? null
+                  : (v) {
+                      if (v != null) _gantiKelas(v);
+                    },
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -334,7 +436,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
                 'Pilih Semester',
                 _dropdown<String>(
                   nilai: _semester,
-                  pilihan: [('ganjil', 'Ganjil $ta'.trim()), ('genap', 'Genap $ta'.trim())],
+                  pilihan: [('ganjil', labelSem('ganjil')), ('genap', labelSem('genap'))],
                   saatUbah: _menyimpan
                       ? null
                       : (v) {
@@ -379,8 +481,11 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
                 _dropdown<int>(
                   nilai: _idMapel,
                   petunjuk: 'Pilih',
-                  pilihan: [for (final m in _mapel) (m.id, m.nama)],
-                  saatUbah: _menyimpan
+                  pilihan: [
+                    for (final m in _mapel)
+                      (m.id, m.bisaInput ? m.nama : '${m.nama} (Guru Mapel · Lihat)'),
+                  ],
+                  saatUbah: (_menyimpan || guru.isGuruMapel)
                       ? null
                       : (v) {
                           if (v == null || v == _idMapel) return;
@@ -396,11 +501,46 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (_terkunciSemester) ...[
+          const SizedBox(height: 12),
+          _bannerKunci(
+            'Semester tidak berjalan: saat ini Semester ${aktifSem == 'genap' ? 'Genap' : 'Ganjil'} sedang berjalan. Input/ubah nilai pada semester lain dikunci (hanya lihat).',
+          ),
+        ] else if (_terkunciMapel) ...[
+          const SizedBox(height: 12),
+          _bannerKunci(
+            'Mata pelajaran ini diampu oleh Guru Mapel${_mapelTerpilih!.guruMapel.isNotEmpty ? ' (${_mapelTerpilih!.guruMapel.join(', ')})' : ''}. Wali kelas hanya dapat melihat dan mengekspor nilainya.',
+          ),
+        ],
+        const SizedBox(height: 14),
         _daftarSiswa(),
         const SizedBox(height: 22),
         _tombol(),
       ],
+    );
+  }
+
+  Widget _bannerKunci(String pesan) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.accentOrange),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.lock_outline, size: 18, color: AppColors.accentOrange),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              pesan,
+              style: const TextStyle(fontSize: 12, color: AppColors.textDark, height: 1.35),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -437,13 +577,13 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: saatUbah == null ? const Color(0xFFF3F3F3) : AppColors.white,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.border),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
-          value: nilai,
+          value: pilihan.any((p) => p.$1 == nilai) ? nilai : null,
           isExpanded: true,
           hint: petunjuk == null
               ? null
@@ -507,7 +647,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
     if (_siswa.isEmpty) {
       return const EmptyState(message: 'Belum ada siswa aktif di kelas ini.');
     }
-    final tampilHapus = _jenis == 'UH'; // ikon hapus hanya untuk UH
+    final tampilHapus = _jenis == 'UH' && !_terkunci;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
@@ -517,7 +657,6 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
       ),
       clipBehavior: Clip.antiAlias,
       child: Table(
-        // Garis tabel: horizontal dan vertikal di antara semua sel.
         border: const TableBorder.symmetric(
           inside: BorderSide(color: AppColors.border, width: 1),
         ),
@@ -525,7 +664,6 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
         columnWidths: {
           0: const FixedColumnWidth(48),
           1: const FlexColumnWidth(),
-          // Kolom Nilai memuat kotak nilai, dan (khusus UH) ikon hapus di sebelahnya.
           2: FixedColumnWidth(tampilHapus ? 124 : 88),
         },
         children: [
@@ -546,7 +684,6 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
   static const _gayaKepala =
       TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textDark);
 
-  /// Sel judul kolom. Padding sama dengan sel isi supaya teks lurus dengan baris di bawahnya.
   Widget _selKepala(String teks, {bool tengah = false}) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: tengah ? 4 : 10, vertical: 12),
@@ -560,7 +697,8 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
   TableRow _baris(SiswaKelasModel s, int i, bool tampilHapus) {
     final salah = _salah[s.idSiswa];
     final ada = _cari(s.idSiswa);
-    final bisaHapus = _jenis == 'UH' && ada != null;
+    final bisaHapus = tampilHapus && ada != null;
+    final bisaKetik = !_menyimpan && !_terkunci;
     return TableRow(
       children: [
         Padding(
@@ -602,31 +740,36 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
             children: [
               Expanded(
                 child: TextField(
-            controller: _isi[s.idSiswa],
-            enabled: !_menyimpan,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            maxLength: 3,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textDark),
-            onChanged: (_) {
-              if (_salah.containsKey(s.idSiswa)) setState(() => _salah.remove(s.idSiswa));
-            },
-            decoration: InputDecoration(
-              isDense: true,
-              counterText: '',
-              // Tanpa hintText: tanda "-" dulu menimpa kursor saat mengetik.
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
-              ),
-            ),
-          ),
+                  controller: _isi[s.idSiswa],
+                  enabled: bisaKetik,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  maxLength: 3,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: bisaKetik ? AppColors.textDark : AppColors.textMuted,
+                  ),
+                  onChanged: (_) {
+                    if (_salah.containsKey(s.idSiswa)) setState(() => _salah.remove(s.idSiswa));
+                  },
+                  decoration: InputDecoration(
+                    isDense: true,
+                    counterText: '',
+                    filled: !bisaKetik,
+                    fillColor: const Color(0xFFF3F3F3),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
+                    ),
+                  ),
+                ),
               ),
               if (tampilHapus)
                 SizedBox(
@@ -666,29 +809,31 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
             child: const Text('Batal', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
           ),
         ),
-        const SizedBox(width: 12),
-        SizedBox(
-          width: 110,
-          height: 44,
-          child: ElevatedButton(
-            onPressed: (_menyimpan || _memuatNilai || _idMapel == null) ? null : _simpan,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.6),
-              disabledForegroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        if (!_terkunci) ...[
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 110,
+            height: 44,
+            child: ElevatedButton(
+              onPressed: (_menyimpan || _memuatNilai || _idMapel == null) ? null : _simpan,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.6),
+                disabledForegroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: _menyimpan
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                    )
+                  : const Text('Simpan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             ),
-            child: _menyimpan
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                  )
-                : const Text('Simpan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           ),
-        ),
+        ],
       ],
     );
   }

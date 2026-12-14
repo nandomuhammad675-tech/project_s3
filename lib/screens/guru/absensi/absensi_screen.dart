@@ -36,6 +36,8 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
   String? _galatTanggal;
 
   bool _libur = false;
+  bool _terkunci = false;
+  String _semesterAktif = 'ganjil';
   // Keadaan di server (untuk menentukan mana yang baru (POST) dan mana yang dikoreksi (PUT)).
   final Map<int, int> _idAbsensi = {}; // id_siswa -> id_absensi (hanya yang sudah tercatat)
   final Map<int, StatusKehadiran> _statusServer = {}; // id_siswa -> status tersimpan
@@ -96,6 +98,8 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
       setState(() {
         _siswa = h.items;
         _libur = h.libur;
+        _terkunci = h.terkunci;
+        _semesterAktif = h.semesterAktif;
         _terapkanServer(h);
         _status
           ..clear()
@@ -160,7 +164,7 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
   /// Siswa baru dikirim sekali jalan (POST, transaksi); siswa yang sudah tercatat dan berubah
   /// dikoreksi satu per satu (PUT). Yang sudah berhasil dicatat, tidak dikirim ulang saat mencoba lagi.
   Future<void> _simpan() async {
-    if (_menyimpan || _libur) return;
+    if (_menyimpan || _libur || _terkunci) return;
 
     final isi = <int, StatusKehadiran>{
       for (final s in _siswa)
@@ -299,8 +303,13 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
         else if (_libur)
           _bannerLibur()
         else ...[
-          Align(alignment: Alignment.centerRight, child: _tombolSemuaHadir()),
-          const SizedBox(height: 12),
+          if (_terkunci) ...[
+            _bannerTerkunci(),
+            const SizedBox(height: 12),
+          ] else ...[
+            Align(alignment: Alignment.centerRight, child: _tombolSemuaHadir()),
+            const SizedBox(height: 12),
+          ],
           if (tampil.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
@@ -485,6 +494,31 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
     );
   }
 
+  Widget _bannerTerkunci() {
+    final semLabel = _semesterAktif == 'genap' ? 'Genap' : 'Ganjil';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.accentOrange),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.lock_outline, color: AppColors.accentOrange),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Tanggal ini milik semester sebelumnya (semester berjalan saat ini: $semLabel). Data absensi hanya dapat dilihat.',
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textDark),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _kartuSiswa(AbsensiBaris s) {
     final nomor = s.nomorAbsen ?? (_siswa.indexOf(s) + 1);
     return Container(
@@ -562,7 +596,7 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
           borderRadius: BorderRadius.circular(6),
           child: InkWell(
             borderRadius: BorderRadius.circular(6),
-            onTap: _menyimpan ? null : () => setState(() => _status[s.idSiswa] = st),
+            onTap: (_menyimpan || _terkunci) ? null : () => setState(() => _status[s.idSiswa] = st),
             child: Container(
               height: 40,
               alignment: Alignment.center,
@@ -591,7 +625,7 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
     if (MediaQuery.viewInsetsOf(context).bottom > 0) return null; // keyboard terbuka
 
     final belum = _belumDiisi;
-    final bisa = !_menyimpan && !_libur && !_memuatTanggal && _galatTanggal == null;
+    final bisa = !_menyimpan && !_libur && !_terkunci && !_memuatTanggal && _galatTanggal == null;
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.white,
@@ -607,9 +641,11 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
                 child: Text(
                   _libur
                       ? ''
-                      : belum == 0
-                          ? 'Semua siswa sudah diisi'
-                          : 'Belum diisi: $belum siswa',
+                      : _terkunci
+                          ? 'Semester lalu terkunci'
+                          : belum == 0
+                              ? 'Semua siswa sudah diisi'
+                              : 'Belum diisi: $belum siswa',
                   style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                 ),
               ),

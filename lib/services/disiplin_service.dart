@@ -2,15 +2,17 @@ import 'package:si_kesa/models/guru_disiplin_model.dart';
 import 'package:si_kesa/services/api_client.dart';
 import 'package:si_kesa/utils/date_formatter.dart';
 
-/// Kedisiplinan sisi Guru (kelas sendiri). Tidak ada hapus: server memang tidak menyediakannya.
+/// Kedisiplinan & daftar siswa aktif sisi Guru.
 class DisiplinService {
   DisiplinService._();
 
   static final ApiClient _api = ApiClient.instance;
 
-  /// GET /api/guru/siswa: siswa aktif kelas sendiri, urut nomor absen.
-  static Future<List<SiswaKelasModel>> siswa() async {
-    final d = await _api.get('/api/guru/siswa');
+  /// GET /api/guru/siswa?id_kelas=: siswa aktif kelas sendiri (Wali Kelas) atau kelas terpilih (Guru Mapel).
+  static Future<List<SiswaKelasModel>> siswa({int? idKelas}) async {
+    final d = await _api.get('/api/guru/siswa', query: {
+      if (idKelas != null) 'id_kelas': '$idKelas',
+    });
     return uraiData(() => (d['items'] as List)
         .map((e) => SiswaKelasModel.fromJson(e as Map<String, dynamic>))
         .toList());
@@ -24,7 +26,7 @@ class DisiplinService {
         .toList());
   }
 
-  /// POST /api/guru/disiplin. Kelas, tahun ajaran, dan id_guru diisi server.
+  /// POST /api/guru/disiplin.
   static Future<void> tambah({
     required int idSiswa,
     required DateTime tanggal,
@@ -39,7 +41,7 @@ class DisiplinService {
     });
   }
 
-  /// PUT /api/guru/disiplin/{id}. Siswa pada catatan tidak boleh diganti, jadi tidak dikirim.
+  /// PUT /api/guru/disiplin/{id}.
   static Future<void> ubah(
     int idCatatan, {
     required DateTime tanggal,
