@@ -35,17 +35,26 @@ class AbsensiBaris {
   }
 }
 
-/// GET /api/guru/absensi?date= : { tanggal, status_kelas, items: [...] }
+/// GET /api/guru/absensi?date= : { tanggal, semester_aktif, terkunci, status_kelas, items: [...] }
 class AbsensiHari {
   final String statusKelas; // sudah | belum | libur
+  final String semesterAktif; // ganjil | genap
+  final bool terkunci; // true jika tanggal ada di luar semester berjalan (Poin 6)
   final List<AbsensiBaris> items;
 
-  const AbsensiHari({required this.statusKelas, required this.items});
+  const AbsensiHari({
+    required this.statusKelas,
+    this.semesterAktif = 'ganjil',
+    this.terkunci = false,
+    required this.items,
+  });
 
   bool get libur => statusKelas == 'libur';
 
   factory AbsensiHari.fromJson(Map<String, dynamic> j) => AbsensiHari(
         statusKelas: '${j['status_kelas'] ?? ''}',
+        semesterAktif: '${j['semester_aktif'] ?? 'ganjil'}',
+        terkunci: j['terkunci'] == true || j['terkunci'] == 1,
         items: (j['items'] as List)
             .map((e) => AbsensiBaris.fromJson(e as Map<String, dynamic>))
             .toList(),

@@ -180,7 +180,7 @@ class _RekapDisiplinGuruScreenState extends State<RekapDisiplinGuruScreen> {
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => _ubah(c),
+          onTap: c.bisaUbah ? () => _ubah(c) : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
             child: Row(
@@ -232,22 +232,53 @@ class _RekapDisiplinGuruScreenState extends State<RekapDisiplinGuruScreen> {
                             DateFormatter.lengkap(c.tanggal),
                             style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                           ),
+                          if (c.semester.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: AppColors.cardBeige,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Sem. ${c.semester == 'genap' ? 'Genap' : 'Ganjil'}',
+                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.textDark),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () => _ubah(c),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Ubah', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.headerGreen,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                if (c.bisaUbah)
+                  TextButton.icon(
+                    onPressed: () => _ubah(c),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Ubah', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.headerGreen,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F3F3),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.lock_outline, size: 14, color: AppColors.textMuted),
+                        SizedBox(width: 4),
+                        Text('Terkunci', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),

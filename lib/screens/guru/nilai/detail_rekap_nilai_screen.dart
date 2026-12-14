@@ -19,8 +19,14 @@ import 'package:si_kesa/widgets/loading_indicator.dart';
 class DetailRekapNilaiScreen extends StatefulWidget {
   final SiswaKelasModel siswa;
   final KelasModel kelas;
+  final bool isGuruMapel;
 
-  const DetailRekapNilaiScreen({super.key, required this.siswa, required this.kelas});
+  const DetailRekapNilaiScreen({
+    super.key,
+    required this.siswa,
+    required this.kelas,
+    this.isGuruMapel = false,
+  });
 
   @override
   State<DetailRekapNilaiScreen> createState() => _DetailRekapNilaiScreenState();
@@ -36,11 +42,10 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {
   List<MapelModel> _mapel = const [];
   List<NilaiGuruBaris> _nilai = const [];
   Map<String, int> _peta = const {}; // kunci: "idMapel|UH|nomor" atau "idMapel|ASTS|0"
+  late String _semester = widget.kelas.semester == 'genap' ? 'genap' : 'ganjil';
   bool _memuat = true;
   String? _galat;
   bool _mengunduh = false;
-
-  String get _semester => widget.kelas.semester == 'genap' ? 'genap' : 'ganjil';
 
   String get _teksSemester {
     final label = _semester == 'genap' ? 'Genap' : 'Ganjil';
@@ -115,6 +120,7 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {
         idTahunAjaran: kelas.idTahunAjaran,
         semester: _semester,
         jenis: 'nilai',
+        idKelas: widget.isGuruMapel ? kelas.id : null,
         idSiswa: widget.siswa.idSiswa,
       );
       if (!mounted) return;
@@ -154,6 +160,8 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {
                 ? [SizedBox(height: tengah, child: const LoadingIndicator())]
                 : [
                     _kartuSiswa(),
+                    const SizedBox(height: 12),
+                    _pilihSemester(),
                     const SizedBox(height: 16),
                     _isiTabel(),
                     const SizedBox(height: 18),
@@ -209,6 +217,47 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _pilihSemester() {
+    Widget tombol(String nilai, String label) {
+      final aktif = _semester == nilai;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () {
+            if (_semester == nilai) return;
+            setState(() => _semester = nilai);
+            _muat();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: aktif ? AppColors.headerGreen : AppColors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: aktif ? AppColors.headerGreen : AppColors.border),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: aktif ? Colors.white : AppColors.textDark,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        tombol('ganjil', 'Semester Ganjil'),
+        const SizedBox(width: 10),
+        tombol('genap', 'Semester Genap'),
+      ],
     );
   }
 

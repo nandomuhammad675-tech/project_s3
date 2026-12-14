@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:si_kesa/widgets/notifikasi.dart';
 import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/models/guru_disiplin_model.dart';
 import 'package:si_kesa/models/guru_model.dart';
-import 'package:si_kesa/models/kelas_model.dart';
 import 'package:si_kesa/models/mapel_model.dart';
 import 'package:si_kesa/models/nilai_guru_model.dart';
 import 'package:si_kesa/services/api_client.dart';
@@ -15,9 +13,12 @@ import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
 import 'package:si_kesa/widgets/loading_indicator.dart';
+import 'package:si_kesa/widgets/notifikasi.dart';
 
-/// Rekap Per Mapel (hanya baca): pilih mata pelajaran dan semester, lihat nilai UH, ASTS, ASAS semua siswa kelas.
-/// Tombol Unduh Laporan mengunduh Excel rekap mapel (HP: menu Bagikan, Web: langsung terunduh).
+/// Rekap Per Mapel (hanya baca + ekspor Excel):
+/// - Wali Kelas: pilih mata pelajaran (termasuk mapel Guru Mapel) dan semester (Ganjil/Genap).
+/// - Guru Mapel: pilih kelas (1-6 sesuai tingkat berlaku) dan semester (Ganjil/Genap),
+///   bisa unduh Excel per kelas maupun semua kelas sekaligus.
 class RekapPerMapelScreen extends StatefulWidget {
   const RekapPerMapelScreen({super.key});
 
@@ -33,12 +34,13 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
   static const _tinggiKepala = 44.0;
   static const _tinggiBaris = 52.0;
 
-  KelasModel? _kelas;
+  GuruModel? _guru;
   List<MapelModel> _mapel = const [];
   List<SiswaKelasModel> _siswa = const [];
   List<NilaiGuruBaris> _nilai = const [];
-  Map<String, int> _peta = const {}; // kunci: "idSiswa|UH|nomor" atau "idSiswa|ASTS|0"
+  Map<String, int> _peta = const {};
 
+  int? _idKelas;
   int? _idMapel;
   String _semester = 'ganjil';
 
@@ -46,8 +48,19 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
   String? _galat;
   bool _memuatNilai = false;
   String? _galatNilai;
-  int _versi = 0; // menolak jawaban lama bila pilihan diganti cepat
+  int _versi = 0;
   bool _mengunduh = false;
+
+  String get _namaKelasTerpilih {
+    if (_guru == null) return '';
+    if (_guru!.isGuruMapel) {
+      for (final k in _guru!.kelasAjar) {
+        if (k.id == _idKelas) return k.nama;
+      }
+      return '';
+    }
+    return _guru!.kelas?.nama ?? '';
+  }
 
   @override
   void initState() {
@@ -68,25 +81,41 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
       final h = await Future.wait<dynamic>([
         GuruService.me(),
         NilaiService.mapel(),
-        DisiplinService.siswa(),
       ]);
       if (!mounted) return;
-      final kelas = (h[0] as GuruModel).kelas;
+      final guru = h[0] as GuruModel;
       final mapel = h[1] as List<MapelModel>;
-      setState(() {
-        _kelas = kelas;
-        _mapel = mapel;
-        _siswa = h[2] as List<SiswaKelasModel>;
-        if (kelas != null && (kelas.semester == 'ganjil' || kelas.semester == 'genap')) {
-          _semester = kelas.semester;
+
+      int? idKelas = _idKelas;
+      if (guru.isGuruMapel) {
+        if (idKelas == null || !guru.kelasAjar.any((k) => k.id == idKelas)) {
+          idKelas = guru.kelasAjar.isNotEmpty ? guru.kelasAjar.first.id : null;
         }
+      } else {
+        idKelas = guru.kelas?.id;
+      }
+
+      List<SiswaKelasModel> siswa = const [];
+      if (guru.bisaMengajar && idKelas != null) {
+        siswa = await DisiplinService.siswa(idKelas: guru.isGuruMapel ? idKelas : null);
+      }
+      if (!mounted) return;
+
+      setState(() {
+        _guru = guru;
+        _mapel = mapel;
+        _idKelas = idKelas;
+        _siswa = siswa;
+        if (!tarik) _semester = guru.semesterAktif;
         if (_idMapel == null || !mapel.any((m) => m.id == _idMapel)) {
           _idMapel = mapel.isEmpty ? null : mapel.first.id;
         }
         _memuat = false;
         _galat = null;
       });
-      await _muatNilai(tarik: true);
+      if (guru.bisaMengajar && idKelas != null && _idMapel != null) {
+        await _muatNilai(tarik: true);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -96,9 +125,32 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
     }
   }
 
+  Future<void> _gantiKelas(int idKelasBaru) async {
+    if (idKelasBaru == _idKelas) return;
+    final versi = ++_versi;
+    setState(() {
+      _idKelas = idKelasBaru;
+      _memuatNilai = true;
+      _galatNilai = null;
+    });
+    try {
+      final siswa = await DisiplinService.siswa(idKelas: idKelasBaru);
+      if (!mounted || versi != _versi) return;
+      setState(() => _siswa = siswa);
+      await _muatNilai();
+    } catch (e) {
+      if (!mounted || versi != _versi) return;
+      setState(() {
+        _galatNilai = pesanDariError(e);
+        _memuatNilai = false;
+      });
+    }
+  }
+
   Future<void> _muatNilai({bool tarik = false}) async {
     final idMapel = _idMapel;
-    if (idMapel == null) return;
+    final idKelas = _idKelas;
+    if (idMapel == null || idKelas == null) return;
     final versi = ++_versi;
     if (!tarik) {
       setState(() {
@@ -107,7 +159,11 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
       });
     }
     try {
-      final h = await NilaiService.daftar(idMapel: idMapel, semester: _semester);
+      final h = await NilaiService.daftar(
+        idKelas: _guru?.isGuruMapel == true ? idKelas : null,
+        idMapel: idMapel,
+        semester: _semester,
+      );
       if (!mounted || versi != _versi) return;
       final peta = <String, int>{};
       for (final b in h) {
@@ -128,7 +184,6 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
     }
   }
 
-  /// Jumlah kolom UH: minimal 3, bertambah bila ada UH dengan nomor lebih besar.
   int get _jumlahUh {
     var maks = 3;
     for (final b in _nilai) {
@@ -140,28 +195,30 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
 
   String _teksSemester(String s) {
     final label = s == 'genap' ? 'Genap' : 'Ganjil';
-    return '$label ${_kelas?.tahunAjaran ?? ''}'.trim();
+    return '$label ${_guru?.tahunAjaran ?? ''}'.trim();
   }
 
-    /// Unduh Excel rekap mapel terpilih, simpan sementara di HP, lalu buka menu Bagikan.
-  Future<void> _unduh() async {
-    if (_mengunduh) return; // cegah ketukan ganda
-    final kelas = _kelas;
+  Future<void> _unduh({bool semuaKelas = false}) async {
+    if (_mengunduh) return;
+    final guru = _guru;
     final idMapel = _idMapel;
-    if (kelas == null || idMapel == null || kelas.idTahunAjaran == 0) {
-      _info('Data kelas belum lengkap. Tarik layar ke bawah untuk memuat ulang.', jenis: JenisNotifikasi.peringatan);
+    if (guru == null || idMapel == null || guru.idTahunAjaran == 0) {
+      _info('Data belum lengkap. Tarik layar ke bawah untuk memuat ulang.', jenis: JenisNotifikasi.peringatan);
       return;
     }
     setState(() => _mengunduh = true);
     try {
+      final idKelasParam = guru.isGuruMapel ? (semuaKelas ? null : _idKelas) : null;
       final bytes = await NilaiService.unduhRekapMapel(
-        idTahunAjaran: kelas.idTahunAjaran,
+        idTahunAjaran: guru.idTahunAjaran,
         semester: _semester,
         idMapel: idMapel,
+        idKelas: idKelasParam,
       );
       final namaMapel = _mapel.where((m) => m.id == idMapel).map((m) => m.nama).firstOrNull ?? 'Mapel';
+      final suffixKelas = semuaKelas ? 'Semua-Kelas' : namaBerkasAman(_namaKelasTerpilih);
       final namaFile =
-          'Rekap-${namaBerkasAman(namaMapel)}-$_semester-${namaBerkasAman(kelas.tahunAjaran)}-${namaBerkasAman(kelas.nama)}.xlsx';
+          'Rekap-${namaBerkasAman(namaMapel)}-$_semester-${namaBerkasAman(guru.tahunAjaran)}-$suffixKelas.xlsx';
       if (!mounted) return;
       await bagikanExcel(bytes, namaFile);
     } catch (e) {
@@ -175,6 +232,7 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
   void _info(String pesan, {JenisNotifikasi jenis = JenisNotifikasi.info}) {
     tampilkanNotifikasi(context, pesan, jenis: jenis);
   }
+
   // ===================== Tampilan =====================
 
   @override
@@ -184,10 +242,9 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
     );
   }
 
-   Widget _isiLayar(double tinggiHeader) {
+  Widget _isiLayar(double tinggiHeader) {
     return LayoutBuilder(
       builder: (context, box) {
-        // Tinggi area kosong di bawah header, supaya loading/pesan tepat di tengah layar.
         final tengah = (box.maxHeight - tinggiHeader - 16 - 24).clamp(200.0, double.infinity).toDouble();
         return RefreshIndicator(
           color: AppColors.primary,
@@ -203,25 +260,50 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
     );
   }
 
-    List<Widget> _isi(double tengah) {
+  List<Widget> _isi(double tengah) {
     if (_memuat) {
       return [SizedBox(height: tengah, child: const LoadingIndicator())];
     }
     if (_galat != null) {
       return [SizedBox(height: tengah, child: ErrorState(message: _galat!, onRetry: _muatAwal))];
     }
-    if (_kelas == null) {
+    if (_guru == null || !_guru!.bisaMengajar) {
+      final pesan = _guru?.isGuruMapel == true
+          ? 'Mata pelajaran yang Anda ampu belum dikonfigurasi oleh Admin.'
+          : 'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.';
+      return [
+        SizedBox(height: tengah, child: EmptyState(message: pesan, icon: Icons.info_outline)),
+      ];
+    }
+    final guru = _guru!;
+    if (guru.isGuruMapel && guru.kelasAjar.isEmpty) {
       return [
         SizedBox(
           height: tengah,
           child: const EmptyState(
-            message: 'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.',
-            icon: Icons.info_outline,
+            message: 'Belum ada kelas aktif yang sesuai tingkat mata pelajaran Anda.',
+            icon: Icons.school_outlined,
           ),
         ),
       ];
     }
     return [
+      if (guru.isGuruMapel) ...[
+        _kartuPilihan(
+          'Pilih Kelas (${guru.namaMapel ?? 'Mapel'})',
+          _dropdown<int>(
+            nilai: _idKelas,
+            petunjuk: 'Pilih Kelas',
+            pilihan: [
+              for (final k in guru.kelasAjar) (k.id, 'Kelas ${k.nama} (${k.jumlahSiswa} siswa)'),
+            ],
+            saatUbah: (v) {
+              if (v != null) _gantiKelas(v);
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -232,11 +314,13 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
                 nilai: _idMapel,
                 petunjuk: 'Pilih',
                 pilihan: [for (final m in _mapel) (m.id, m.nama)],
-                saatUbah: (v) {
-                  if (v == null || v == _idMapel) return;
-                  setState(() => _idMapel = v);
-                  _muatNilai();
-                },
+                saatUbah: guru.isGuruMapel
+                    ? null
+                    : (v) {
+                        if (v == null || v == _idMapel) return;
+                        setState(() => _idMapel = v);
+                        _muatNilai();
+                      },
               ),
             ),
           ),
@@ -260,7 +344,18 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
       const SizedBox(height: 16),
       _isiTabel(),
       const SizedBox(height: 22),
-      _tombolUnduh(),
+      _tombolUnduh(
+        label: guru.isGuruMapel ? 'Unduh Excel Kelas $_namaKelasTerpilih' : 'Unduh Laporan',
+        onTap: () => _unduh(semuaKelas: false),
+      ),
+      if (guru.isGuruMapel && guru.kelasAjar.length > 1) ...[
+        const SizedBox(height: 10),
+        _tombolUnduh(
+          label: 'Unduh Excel Semua Kelas (${guru.namaMapel ?? 'Mapel'})',
+          sekunder: true,
+          onTap: () => _unduh(semuaKelas: true),
+        ),
+      ],
     ];
   }
 
@@ -292,20 +387,20 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
   Widget _dropdown<T>({
     required T? nilai,
     required List<(T, String)> pilihan,
-    required ValueChanged<T?> saatUbah,
+    required ValueChanged<T?>? saatUbah,
     String? petunjuk,
   }) {
     return Container(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: saatUbah == null ? const Color(0xFFF3F3F3) : AppColors.white,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.border),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
-          value: nilai,
+          value: pilihan.any((p) => p.$1 == nilai) ? nilai : null,
           isExpanded: true,
           hint: petunjuk == null
               ? null
@@ -371,7 +466,6 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Kiri (tetap): No. dan Nama Siswa
           Container(
             width: _lebarKiri,
             decoration: const BoxDecoration(border: Border(right: _garisSisi)),
@@ -382,7 +476,6 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
               ],
             ),
           ),
-          // Kanan (bisa digeser): UH-1.., ASTS, ASAS
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -448,7 +541,6 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
             Container(
               width: _lebarNilai,
               alignment: Alignment.center,
-              // garis pemisah antar kolom (kolom terakhir tidak, sudah ada garis tepi luar)
               decoration: BoxDecoration(
                 border: j == kolom.length - 1 ? null : const Border(right: _garisSisi),
               ),
@@ -530,30 +622,42 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
     );
   }
 
-    Widget _tombolUnduh() {
+  Widget _tombolUnduh({required String label, required VoidCallback onTap, bool sekunder = false}) {
+    final bg = sekunder ? AppColors.white : AppColors.headerGreen;
+    final fg = sekunder ? AppColors.headerGreen : Colors.white;
     return Material(
-      color: AppColors.headerGreen,
+      color: bg,
       borderRadius: BorderRadius.circular(28),
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
-        onTap: _mengunduh ? null : _unduh,
+        onTap: _mengunduh ? null : onTap,
         child: Container(
           height: 50,
           alignment: Alignment.center,
+          decoration: sekunder
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: AppColors.headerGreen, width: 1.5),
+                )
+              : null,
           child: _mengunduh
-              ? const SizedBox(
+              ? SizedBox(
                   width: 22,
                   height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: fg),
                 )
-              : const Row(
+              : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.file_download_outlined, color: Colors.white, size: 22),
-                    SizedBox(width: 8),
-                    Text(
-                      'Unduh Laporan',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
+                    Icon(Icons.file_download_outlined, color: fg, size: 22),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: fg),
+                      ),
                     ),
                   ],
                 ),

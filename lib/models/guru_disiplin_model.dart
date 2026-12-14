@@ -23,6 +23,8 @@ class CatatanDisiplinModel {
   final int idSiswa;
   final String namaSiswa;
   final DateTime tanggal;
+  final String semester;
+  final bool bisaUbah;
   final String jenisPelanggaran;
   final String catatan;
 
@@ -31,6 +33,8 @@ class CatatanDisiplinModel {
     required this.idSiswa,
     required this.namaSiswa,
     required this.tanggal,
+    this.semester = '',
+    this.bisaUbah = true,
     required this.jenisPelanggaran,
     required this.catatan,
   });
@@ -40,6 +44,8 @@ class CatatanDisiplinModel {
         idSiswa: asInt(j['id_siswa']) ?? 0,
         namaSiswa: '${j['nama_siswa'] ?? ''}',
         tanggal: DateTime.parse('${j['tanggal']}'),
+        semester: '${j['semester'] ?? ''}',
+        bisaUbah: j['bisa_ubah'] == null ? true : (j['bisa_ubah'] == true || j['bisa_ubah'] == 1),
         jenisPelanggaran: '${j['jenis_pelanggaran'] ?? ''}',
         catatan: '${j['catatan'] ?? ''}',
       );

@@ -41,7 +41,7 @@ class _MenuGuru {
 }
 
 class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
-  static const _menu = [
+  static const _menuWali = [
     _MenuGuru('Absensi Harian', 'Lihat & Lakukan absensi', Icons.person, AppColors.accentBlue),
     _MenuGuru('Riwayat Absen', 'Lihat Riwayat Kehadiran', Icons.calendar_month, AppColors.accentOrange),
     _MenuGuru('Input Nilai', 'Masukan Nilai Siswa', Icons.assignment_turned_in, AppColors.accentOrange),
@@ -50,6 +50,12 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
     _MenuGuru('Jadwal Piket', 'Lihat Jadwal Piket', Icons.cleaning_services, AppColors.accentOrange),
     _MenuGuru('Kedisiplinan', 'Lihat Kedisiplinan Siswa', Icons.gavel, AppColors.accentRed),
     _MenuGuru('Rekap Kedisiplinan', 'Lihat Rekap', Icons.assignment, AppColors.accentBlue),
+  ];
+
+  static const _menuMapel = [
+    _MenuGuru('Input Nilai', 'Nilai Mapel Kelas 1-6', Icons.assignment_turned_in, AppColors.accentOrange),
+    _MenuGuru('Rekap Nilai', 'Rekap & Ekspor Excel', Icons.note_add, AppColors.accentBlue),
+    _MenuGuru('Jadwal Mengajar', 'Jadwal Lintas Kelas', Icons.calendar_month, AppColors.headerGreen),
   ];
 
   late Future<GuruModel> _guru = GuruService.me();
@@ -175,12 +181,107 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
   }
 
   Widget _isi(GuruModel guru) {
+    final semLabel = guru.semesterAktif == 'genap' ? 'Genap' : 'Ganjil';
+    final taTeks = guru.tahunAjaran.isNotEmpty
+        ? 'TA ${guru.tahunAjaran} · Semester $semLabel'
+        : 'Semester $semLabel';
+
+    if (!guru.isWaliKelas && !guru.isGuruMapel) {
+      final peran = guru.jabatan.isNotEmpty
+          ? guru.jabatan
+          : (guru.tipeGuru == 'kepala_sekolah' ? 'Kepala Sekolah' : 'Staf');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _BannerKonteksGuru(
+            judul: guru.nama,
+            subjudul: '$peran · $taTeks',
+            ikon: Icons.badge_outlined,
+          ),
+          const SizedBox(height: 16),
+          const _PesanStatusGuru(
+            pesan:
+                'Akun ini terdaftar sebagai Kepala Sekolah/Staf (non-mengajar). Fitur absensi, piket, dan input nilai hanya aktif untuk Guru Kelas atau Guru Mapel.',
+          ),
+        ],
+      );
+    }
+
+    if (guru.isGuruMapel) {
+      final aktif = guru.bisaMengajar;
+      final mapelNama = guru.namaMapel ?? 'Belum ditentukan';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _BannerKonteksGuru(
+            judul: 'Guru Mapel: $mapelNama',
+            subjudul: '${guru.kelasAjar.length} kelas aktif · $taTeks',
+            ikon: Icons.menu_book_outlined,
+          ),
+          const SizedBox(height: 16),
+          if (!aktif) ...[
+            const _PesanStatusGuru(
+              pesan:
+                  'Mata pelajaran atau tahun ajaran aktif Anda belum dikonfigurasi oleh Admin. Hubungi Admin.',
+            ),
+            const SizedBox(height: 16),
+          ],
+          const Text(
+            'Akses Cepat',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 14),
+          for (var i = 0; i < _menuMapel.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _kartu(_menuMapel[i], aktif)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: i + 1 < _menuMapel.length
+                        ? _kartu(_menuMapel[i + 1], aktif)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (aktif) ...[
+            const SizedBox(height: 20),
+            GuruJadwalHariIniCard(
+              key: ValueKey('jadwal_mapel_$_versi'),
+              semester: guru.semesterAktif,
+              isGuruMapel: true,
+              onLihatSemua: () => _buka('Jadwal'),
+              onTapJudul: () => _buka('Jadwal Mengajar'),
+            ),
+          ],
+        ],
+      );
+    }
+
+    // Guru Kelas (Wali Kelas)
     final aktif = guru.adaKelas;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!aktif) ...[
-          const _PesanBelumWaliKelas(),
+        if (aktif) ...[
+          _BannerKonteksGuru(
+            judul: 'Wali Kelas ${guru.kelas!.nama}',
+            subjudul: taTeks,
+            ikon: Icons.school_outlined,
+          ),
+          const SizedBox(height: 16),
+        ] else ...[
+          const _PesanStatusGuru(
+            pesan: 'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.',
+          ),
           const SizedBox(height: 20),
         ],
         const Text(
@@ -192,15 +293,15 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        for (var i = 0; i < _menu.length; i += 2) ...[
+        for (var i = 0; i < _menuWali.length; i += 2) ...[
           if (i > 0) const SizedBox(height: 12),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: _kartu(_menu[i], aktif)),
+                Expanded(child: _kartu(_menuWali[i], aktif)),
                 const SizedBox(width: 12),
-                Expanded(child: _kartu(_menu[i + 1], aktif)),
+                Expanded(child: _kartu(_menuWali[i + 1], aktif)),
               ],
             ),
           ),
@@ -209,7 +310,7 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
           const SizedBox(height: 20),
           GuruJadwalHariIniCard(
             key: ValueKey('jadwal$_versi'),
-            semester: guru.kelas!.semester,
+            semester: guru.semesterAktif,
             namaKelas: guru.kelas!.nama,
             onLihatSemua: () => _buka('Jadwal'),
             onTapJudul: () => _buka('Jadwal Mengajar'),
@@ -224,12 +325,78 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
         subtitle: m.subjudul,
         icon: m.ikon,
         color: m.warna,
-        onTap: aktif ? () => _buka(m.judul) : null, // belum jadi wali kelas: semua menu mati
+        onTap: aktif ? () => _buka(m.judul) : null,
       );
 }
 
-class _PesanBelumWaliKelas extends StatelessWidget {
-  const _PesanBelumWaliKelas();
+class _BannerKonteksGuru extends StatelessWidget {
+  final String judul;
+  final String subjudul;
+  final IconData ikon;
+
+  const _BannerKonteksGuru({
+    required this.judul,
+    required this.subjudul,
+    required this.ikon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F6E3),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFD5E0B5)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.headerGreen,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(ikon, color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  judul,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subjudul,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.headerGreen,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PesanStatusGuru extends StatelessWidget {
+  final String pesan;
+
+  const _PesanStatusGuru({required this.pesan});
 
   @override
   Widget build(BuildContext context) {
@@ -240,15 +407,15 @@ class _PesanBelumWaliKelas extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.accentOrange),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline, color: AppColors.accentOrange),
-          SizedBox(width: 10),
+          const Icon(Icons.info_outline, color: AppColors.accentOrange),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.',
-              style: TextStyle(fontSize: 13, color: AppColors.textDark),
+              pesan,
+              style: const TextStyle(fontSize: 13, color: AppColors.textDark),
             ),
           ),
         ],

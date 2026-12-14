@@ -125,7 +125,19 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 24),
+                    _label('Jabatan'),
+                    _kolom(_isi(g.jabatan.isNotEmpty
+                        ? g.jabatan
+                        : (g.isGuruMapel
+                            ? 'Guru Mapel'
+                            : (g.isWaliKelas ? 'Guru Kelas' : g.tipeGuru)))),
+                    if (g.isGuruMapel && g.namaMapel != null && g.namaMapel!.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _label('Mata Pelajaran Diampu'),
+                      _kolom(g.namaMapel!),
+                    ],
+                    const SizedBox(height: 14),
                     _label('Username'),
                     _kolom(_isi(g.username)),
                     const SizedBox(height: 14),
@@ -213,7 +225,7 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
           ? bawaan
           : ClipOval(
               child: Image.network(
-                '${ApiConfig.baseUrl}/$foto',
+                '${ApiConfig.siteUrl}/$foto',
                 width: 96,
                 height: 96,
                 fit: BoxFit.cover,

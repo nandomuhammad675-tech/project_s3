@@ -4,6 +4,7 @@ import 'package:si_kesa/screens/guru/absensi/absensi_screen.dart';
 import 'package:si_kesa/screens/guru/dashboard_screen.dart';
 import 'package:si_kesa/screens/guru/jadwal/jadwal_mengajar_screen.dart';
 import 'package:si_kesa/screens/guru/profil/profil_screen.dart';
+import 'package:si_kesa/services/guru_service.dart';
 import 'package:si_kesa/widgets/guru_bottom_nav.dart';
 import 'package:si_kesa/widgets/guru_shell_scope.dart';
 
@@ -22,10 +23,33 @@ class _GuruMainScreenState extends State<GuruMainScreen> {
   static const _jumlahTab = 4;
 
   int _index = 0;
+  bool _tampilAbsen = true;
   final List<GlobalKey<NavigatorState>> _kunci =
       List.generate(_jumlahTab, (_) => GlobalKey<NavigatorState>());
   final List<bool> _dibuka = [true, false, false, false]; // tab dimuat saat pertama dibuka
   final List<int> _kedalaman = List.filled(_jumlahTab, 0); // jumlah halaman di atas halaman utama tab
+
+  @override
+  void initState() {
+    super.initState();
+    _cekPeran();
+  }
+
+  Future<void> _cekPeran() async {
+    try {
+      final g = await GuruService.me();
+      if (!mounted) return;
+      final tampil = g.isWaliKelas;
+      if (tampil != _tampilAbsen) {
+        setState(() {
+          _tampilAbsen = tampil;
+          if (!_tampilAbsen && _index == 2) _index = 0;
+        });
+      }
+    } catch (_) {
+      // Kegagalan jaringan ditangani oleh layar Beranda.
+    }
+  }
 
   late final List<_PengamatTab> _pengamat = List.generate(
     _jumlahTab,
@@ -100,8 +124,13 @@ class _GuruMainScreenState extends State<GuruMainScreen> {
                   const SizedBox.shrink(),
             ],
           ),
-          bottomNavigationBar:
-              keyboardTerbuka ? null : GuruBottomNav(currentIndex: ikonAktif, onTap: _pindah),
+          bottomNavigationBar: keyboardTerbuka
+              ? null
+              : GuruBottomNav(
+                  currentIndex: ikonAktif,
+                  tampilAbsen: _tampilAbsen,
+                  onTap: _pindah,
+                ),
         ),
       ),
     );

@@ -9,25 +9,25 @@ enum Peran { guru, wali }
 class AuthService {
   AuthService._();
 
-  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const FlutterSecureStorage _storage = FlutterSecureStorage(); // Penyimpanan terenkripsi (Keystore/Keychain) untuk token JWT
 
   // ===================== Wali Murid =====================
 
   /// POST /api/wali/login. Gagal -> ApiException (401 pesan generik, 429 bila terlalu sering).
-  static Future<void> loginWali(String nisn) async {
+  static Future<void> loginWali(String nisn) async { // Login Wali Murid cukup kirim NISN 10 digit
     final data = await ApiClient.instance.post(
       '/api/wali/login',
-      body: {'nisn': nisn},
-      auth: false,
+      body: {'nisn': nisn}, // Server tidak menyimpan password Wali (hanya terima NISN)
+      auth: false, // Login belum punya token
     ) as Map<String, dynamic>;
 
-    await _simpanToken(StorageKeys.waliToken, StorageKeys.waliHabisPada, data);
+    await _simpanToken(StorageKeys.waliToken, StorageKeys.waliHabisPada, data); // Simpan token Wali (berlaku 60 menit)
   }
 
   // ===================== Guru =====================
 
   /// POST /api/auth/login. Hanya role 'guru' yang boleh masuk lewat aplikasi ini.
-  static Future<void> loginGuru(String username, String password) async {
+  static Future<void> loginGuru(String username, String password) async { // Login Guru lewat aplikasi Mobile
     final data = await ApiClient.instance.post(
       '/api/auth/login',
       body: {'username': username, 'password': password},
@@ -35,21 +35,21 @@ class AuthService {
     ) as Map<String, dynamic>;
 
     final user = data['user'] as Map<String, dynamic>;
-    if (user['role'] != 'guru') {
+    if (user['role'] != 'guru') { // Tolak jika akun Admin mencoba login di Mobile
       // Akun Admin ditolak, token TIDAK disimpan sama sekali.
       throw const ApiException('Aplikasi ini hanya untuk Guru');
     }
-    await _simpanToken(StorageKeys.guruToken, StorageKeys.guruHabisPada, data);
+    await _simpanToken(StorageKeys.guruToken, StorageKeys.guruHabisPada, data); // Simpan token Guru (berlaku 8 jam)
   }
 
   /// PUT /api/auth/password. Server menerbitkan token baru (token lama tidak berlaku lagi),
   /// jadi token baru langsung disimpan supaya Guru tidak terlempar ke layar login.
-  static Future<void> gantiPasswordGuru(String lama, String baru) async {
+  static Future<void> gantiPasswordGuru(String lama, String baru) async { // Ubah password & langsung ganti token lama dengan token baru
     final data = await ApiClient.instance.put(
       '/api/auth/password',
       body: {'password_lama': lama, 'password_baru': baru},
     ) as Map<String, dynamic>;
-    await _simpanToken(StorageKeys.guruToken, StorageKeys.guruHabisPada, data);
+    await _simpanToken(StorageKeys.guruToken, StorageKeys.guruHabisPada, data); // Simpan token baru hasil terbitan server
   }
 
   // ===================== Akun tersimpan (isi otomatis di layar login) =====================
