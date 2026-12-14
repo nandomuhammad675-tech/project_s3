@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:si_kesa/widgets/notifikasi.dart';
 import 'package:flutter/services.dart';
 import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/models/guru_disiplin_model.dart';
-import 'package:si_kesa/models/kelas_model.dart';
+import 'package:si_kesa/models/guru_model.dart';
 import 'package:si_kesa/models/mapel_model.dart';
 import 'package:si_kesa/models/nilai_guru_model.dart';
 import 'package:si_kesa/services/api_client.dart';
@@ -14,216 +13,282 @@ import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
 import 'package:si_kesa/widgets/loading_indicator.dart';
+import 'package:si_kesa/widgets/notifikasi.dart';
 
-/// Input Nilai Guru: pilih semester, kategori (UH/ASTS/ASAS), mata pelajaran, lalu isi nilai tiap siswa.
-/// Nilai yang sudah ada tampil dan diperbaiki lewat PUT; yang belum ada disimpan lewat POST.
-/// Hapus hanya untuk UH (ASTS/ASAS tidak bisa dihapus).
-class InputNilaiGuruScreen extends StatefulWidget {  // layar input nilai siswa untuk guru
-  const InputNilaiGuruScreen({super.key});  // konstruktor layar input nilai guru
+/// Input Nilai Guru:
+/// - Guru Kelas: input/ubah mapel guru_kelas di kelasnya; mapel guru_mapel hanya lihat.
+/// - Guru Mapel: pilih kelas 1-6 (sesuai tingkat_berlaku), input/ubah khusus mapel ampuannya.
+/// - Poin 6: input/ubah/hapus dikunci hanya untuk semester yang sedang berjalan.
+class InputNilaiGuruScreen extends StatefulWidget {
+  const InputNilaiGuruScreen({super.key});
 
   @override
-  State<InputNilaiGuruScreen> createState() => _InputNilaiGuruScreenState();  // buat state layar input nilai guru
+  State<InputNilaiGuruScreen> createState() => _InputNilaiGuruScreenState();
 }
 
-class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // pengelola state layar input nilai
-  static const _jenisList = [('UH', 'UH'), ('ASTS', 'ASTS'), ('ASAS', 'ASAS')];  // daftar opsi kategori penilaian
+class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
+  static const _jenisList = [('UH', 'UH'), ('ASTS', 'ASTS'), ('ASAS', 'ASAS')];
 
-  KelasModel? _kelas;  // data kelas wali milik guru
-  List<MapelModel> _mapel = const [];  // daftar mata pelajaran yang tersedia
-  List<SiswaKelasModel> _siswa = const [];  // daftar siswa aktif dalam kelas
-  List<NilaiGuruBaris> _ada = const [];  // daftar nilai tersimpan untuk mapel dan semester terpilih
+  GuruModel? _guru;
+  List<MapelModel> _mapel = const [];
+  List<SiswaKelasModel> _siswa = const [];
+  List<NilaiGuruBaris> _ada = const [];
 
-  final Map<int, TextEditingController> _isi = {};  // peta controller input nilai per ID siswa
-  final _nomor = TextEditingController();  // controller kolom input nomor UH
+  final Map<int, TextEditingController> _isi = {};
+  final _nomor = TextEditingController();
 
-  String _semester = 'ganjil';  // semester aktif yang dipilih pengguna
-  String _jenis = 'UH';  // kategori penilaian yang sedang dipilih
-  int? _idMapel;  // ID mata pelajaran yang dipilih
+  int? _idKelas;
+  String _semester = 'ganjil';
+  String _jenis = 'UH';
+  int? _idMapel;
 
-  bool _memuat = true;  // status loading muat data awal
-  String? _galat;  // pesan error saat gagal memuat data awal
-  bool _memuatNilai = false;  // status loading saat mengambil daftar nilai
-  String? _galatNilai;  // pesan error saat gagal memuat nilai
-  bool _menyimpan = false;  // status proses penyimpanan nilai ke server
-  Map<int, String> _salah = {};  // peta pesan validasi error per ID siswa
-  String? _pesanNomor;  // pesan validasi error untuk kolom nomor UH
-  int _versi = 0; // menolak jawaban lama bila pilihan diganti cepat
+  bool _memuat = true;
+  String? _galat;
+  bool _memuatNilai = false;
+  String? _galatNilai;
+  bool _menyimpan = false;
+  Map<int, String> _salah = {};
+  String? _pesanNomor;
+  int _versi = 0;
+
+  MapelModel? get _mapelTerpilih {
+    if (_idMapel == null) return null;
+    for (final m in _mapel) {
+      if (m.id == _idMapel) return m;
+    }
+    return null;
+  }
+
+  bool get _terkunciSemester => _guru != null && _semester != _guru!.semesterAktif;
+  bool get _terkunciMapel => _mapelTerpilih != null && !_mapelTerpilih!.bisaInput;
+  bool get _terkunci => _terkunciSemester || _terkunciMapel;
 
   @override
-  void initState() {  // inisialisasi state saat layar dibuka
+  void initState() {
     super.initState();
-    _muatAwal();  // muat data kelas, mapel, dan siswa
+    _muatAwal();
   }
 
   @override
-  void dispose() {  // bersihkan seluruh controller saat layar ditutup
-    _nomor.dispose();  // lepas controller kolom nomor UH
-    for (final c in _isi.values) {  // iterasi semua controller nilai siswa
-      c.dispose();  // lepas controller input nilai tiap siswa
+  void dispose() {
+    _nomor.dispose();
+    for (final c in _isi.values) {
+      c.dispose();
     }
     super.dispose();
   }
 
   // ===================== Data =====================
 
-  Future<void> _muatAwal() async {  // muat data profil kelas, mapel, dan siswa dari API
-    setState(() {  // aktifkan indikator loading dan reset error
+  Future<void> _muatAwal() async {
+    setState(() {
       _memuat = true;
       _galat = null;
     });
-    try {  // coba ambil tiga data awal secara paralel
-      final h = await Future.wait<dynamic>([  // jalankan tiga permintaan API bersamaan
-        GuruService.me(),  // ambil profil guru beserta kelas perwalian
-        NilaiService.mapel(),  // ambil daftar seluruh mata pelajaran
-        DisiplinService.siswa(),  // ambil daftar siswa aktif di kelas
+    try {
+      final h = await Future.wait<dynamic>([
+        GuruService.me(),
+        NilaiService.mapel(),
       ]);
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      final kelas = (h[0] as dynamic).kelas as KelasModel?;  // ekstrak data kelas dari profil guru
-      final mapel = h[1] as List<MapelModel>;  // ekstrak daftar mata pelajaran
-      final siswa = h[2] as List<SiswaKelasModel>;  // ekstrak daftar siswa kelas
-      setState(() {  // simpan data awal dan siapkan controller input
-        _kelas = kelas;
-        _mapel = mapel;
-        _siswa = siswa;
-        if (kelas != null && (kelas.semester == 'ganjil' || kelas.semester == 'genap')) {  // pakai semester aktif kelas sebagai pilihan awal
-          _semester = kelas.semester;
+      if (!mounted) return;
+      final guru = h[0] as GuruModel;
+      final mapel = h[1] as List<MapelModel>;
+
+      int? idKelas;
+      if (guru.isGuruMapel) {
+        idKelas = guru.kelasAjar.isNotEmpty ? guru.kelasAjar.first.id : null;
+      } else {
+        idKelas = guru.kelas?.id;
+      }
+
+      List<SiswaKelasModel> siswa = const [];
+      if (guru.bisaMengajar && idKelas != null) {
+        siswa = await DisiplinService.siswa(idKelas: guru.isGuruMapel ? idKelas : null);
+      }
+      if (!mounted) return;
+
+      // Untuk Wali Kelas, pilih mapel pertama yang bisa diinput dulu bila ada.
+      MapelModel? defaultMapel;
+      for (final m in mapel) {
+        if (m.bisaInput) {
+          defaultMapel = m;
+          break;
         }
-        _idMapel = mapel.isEmpty ? null : mapel.first.id;  // pilih mata pelajaran pertama secara default
-        for (final s in siswa) {  // siapkan controller input untuk setiap siswa
-          _isi.putIfAbsent(s.idSiswa, () => TextEditingController());  // buat controller baru jika belum ada
+      }
+      defaultMapel ??= mapel.isNotEmpty ? mapel.first : null;
+
+      setState(() {
+        _guru = guru;
+        _mapel = mapel;
+        _idKelas = idKelas;
+        _siswa = siswa;
+        _semester = guru.semesterAktif;
+        _idMapel = defaultMapel?.id;
+        for (final s in siswa) {
+          _isi.putIfAbsent(s.idSiswa, () => TextEditingController());
         }
         _memuat = false;
       });
-      _muatNilai();  // lanjutkan memuat nilai tersimpan untuk pilihan awal
-    } catch (e) {  // tangani kegagalan saat memuat data awal
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      setState(() {  // tampilkan pesan error dan hentikan loading
+      if (guru.bisaMengajar && idKelas != null && _idMapel != null) {
+        _muatNilai();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
         _galat = pesanDariError(e);
         _memuat = false;
       });
     }
   }
 
-  /// [senyap] true = hanya menyegarkan data tersimpan (setelah simpan/hapus),
-  /// tanpa indikator dan tanpa menimpa isian di layar.
-  Future<void> _muatNilai({bool senyap = false}) async {  // ambil daftar nilai tersimpan sesuai mapel dan semester
-    final idMapel = _idMapel;  // ambil ID mapel yang sedang dipilih
-    if (idMapel == null) return;  // batal jika belum ada mapel terpilih
-    final versi = ++_versi;  // catat nomor versi permintaan terbaru
-    if (!senyap) {  // tampilkan loading nilai bila bukan muat senyap
-      setState(() {  // set status memuat nilai dan reset error
-        _memuatNilai = true;
-        _galatNilai = null;
-      });
-    }
-    try {  // coba ambil daftar nilai dari API
-      final h = await NilaiService.daftar(idMapel: idMapel, semester: _semester);  // panggil API daftar nilai per mapel dan semester
-      if (!mounted || versi != _versi) return;  // abaikan jika layar hilang atau ada permintaan lebih baru
-      setState(() {  // simpan daftar nilai dan perbarui tampilan form
-        _ada = h;
-        _memuatNilai = false;
-        if (!senyap) {  // perbarui nomor UH dan isi kolom jika bukan senyap
-          _nomor.text = '${_nomorBerikut()}';  // isi otomatis nomor UH berikutnya
-          _isiUlang();  // sinkronkan isian kolom dengan data tersimpan
+  Future<void> _gantiKelas(int idKelasBaru) async {
+    if (idKelasBaru == _idKelas) return;
+    final versi = ++_versi;
+    setState(() {
+      _idKelas = idKelasBaru;
+      _memuatNilai = true;
+      _galatNilai = null;
+      _salah = {};
+    });
+    try {
+      final siswa = await DisiplinService.siswa(idKelas: idKelasBaru);
+      if (!mounted || versi != _versi) return;
+      setState(() {
+        _siswa = siswa;
+        for (final s in siswa) {
+          _isi.putIfAbsent(s.idSiswa, () => TextEditingController());
         }
       });
-    } catch (e) {  // tangani kegagalan saat mengambil nilai
-      if (!mounted || versi != _versi) return;  // abaikan error jika sudah usang atau layar hilang
-      if (senyap) return;  // tidak tampilkan error saat pembaruan senyap
-      setState(() {  // simpan pesan error nilai dan hentikan loading
+      await _muatNilai();
+    } catch (e) {
+      if (!mounted || versi != _versi) return;
+      setState(() {
         _galatNilai = pesanDariError(e);
         _memuatNilai = false;
       });
     }
   }
 
-  /// Nomor UH berikutnya (terbesar yang ada + 1).
-  int _nomorBerikut() {  // hitung saran nomor UH berikutnya
-    var maks = 0;  // simpan nomor UH tertinggi yang ditemukan
-    for (final b in _ada) {  // periksa seluruh nilai tersimpan
-      if (b.jenis == 'UH' && (b.nomorUh ?? 0) > maks) maks = b.nomorUh!;  // perbarui nilai maksimum jika nomor UH lebih besar
+  Future<void> _muatNilai({bool senyap = false}) async {
+    final idMapel = _idMapel;
+    final idKelas = _idKelas;
+    if (idMapel == null || idKelas == null) return;
+    final versi = ++_versi;
+    if (!senyap) {
+      setState(() {
+        _memuatNilai = true;
+        _galatNilai = null;
+      });
     }
-    return maks + 1;  // kembalikan nomor UH berikutnya
+    try {
+      final h = await NilaiService.daftar(
+        idKelas: _guru?.isGuruMapel == true ? idKelas : null,
+        idMapel: idMapel,
+        semester: _semester,
+      );
+      if (!mounted || versi != _versi) return;
+      setState(() {
+        _ada = h;
+        _memuatNilai = false;
+        if (!senyap) {
+          _nomor.text = '${_nomorBerikut()}';
+          _isiUlang();
+        }
+      });
+    } catch (e) {
+      if (!mounted || versi != _versi) return;
+      if (senyap) return;
+      setState(() {
+        _galatNilai = pesanDariError(e);
+        _memuatNilai = false;
+      });
+    }
   }
 
-  /// Nilai tersimpan untuk siswa pada pilihan sekarang (jenis, dan nomor bila UH).
-  NilaiGuruBaris? _cari(int idSiswa) {  // cari data nilai tersimpan milik siswa pada filter aktif
-    final n = int.tryParse(_nomor.text.trim());  // ubah teks nomor UH menjadi angka
-    for (final b in _ada) {  // telusuri daftar nilai tersimpan
-      if (b.idSiswa != idSiswa || b.jenis != _jenis) continue;  // lewati bila bukan siswa atau kategori yang cocok
-      if (_jenis == 'UH' && b.nomorUh != n) continue;  // lewati bila nomor UH tidak sama
-      return b;  // kembalikan baris nilai yang cocok
+  int _nomorBerikut() {
+    var maks = 0;
+    for (final b in _ada) {
+      if (b.jenis == 'UH' && (b.nomorUh ?? 0) > maks) maks = b.nomorUh!;
     }
-    return null;  // kembalikan null jika belum ada nilai tersimpan
+    return maks + 1;
   }
 
-  /// Isi kolom nilai dari data tersimpan (kosong bila belum ada).
-  void _isiUlang() {  // isi ulang semua kolom teks dari data nilai tersimpan
-    for (final s in _siswa) {  // iterasi tiap siswa di kelas
-      _isi[s.idSiswa]?.text = _cari(s.idSiswa)?.nilai.toString() ?? '';  // tampilkan nilai tersimpan atau kosongkan kolom
+  NilaiGuruBaris? _cari(int idSiswa) {
+    final n = int.tryParse(_nomor.text.trim());
+    for (final b in _ada) {
+      if (b.idSiswa != idSiswa || b.jenis != _jenis) continue;
+      if (_jenis == 'UH' && b.nomorUh != n) continue;
+      return b;
     }
-    _salah = {};  // bersihkan tanda validasi error siswa
-    _pesanNomor = null;  // bersihkan pesan error nomor UH
+    return null;
+  }
+
+  void _isiUlang() {
+    for (final s in _siswa) {
+      _isi[s.idSiswa]?.text = _cari(s.idSiswa)?.nilai.toString() ?? '';
+    }
+    _salah = {};
+    _pesanNomor = null;
   }
 
   // ===================== Aksi =====================
 
-  void _info(String pesan, {JenisNotifikasi jenis = JenisNotifikasi.info}) {  // tampilkan notifikasi toast ke pengguna
-    tampilkanNotifikasi(context, pesan, jenis: jenis);  // panggil helper notifikasi dengan jenis terkait
+  void _info(String pesan, {JenisNotifikasi jenis = JenisNotifikasi.info}) {
+    tampilkanNotifikasi(context, pesan, jenis: jenis);
   }
 
-  Future<void> _simpan() async {  // validasi lalu simpan perubahan nilai ke server
-    if (_menyimpan) return; // cegah ketukan ganda
-    final idMapel = _idMapel;  // ambil ID mata pelajaran aktif
-    if (idMapel == null) {  // cegah simpan bila mapel belum dipilih
-      _info('Pilih mata pelajaran terlebih dahulu.', jenis: JenisNotifikasi.peringatan);  // beri peringatan untuk memilih mapel
-      return;  // hentikan proses simpan
+  Future<void> _simpan() async {
+    if (_menyimpan || _terkunci) return;
+    final idMapel = _idMapel;
+    if (idMapel == null) {
+      _info('Pilih mata pelajaran terlebih dahulu.', jenis: JenisNotifikasi.peringatan);
+      return;
     }
 
-    int? nomor;  // penampung nomor UH bila kategori UH
-    if (_jenis == 'UH') {  // validasi nomor UH khusus untuk kategori UH
-      nomor = int.tryParse(_nomor.text.trim());  // parsing input nomor UH menjadi angka
-      if (nomor == null || nomor < 1) {  // tolak jika nomor UH kosong atau kurang dari 1
-        setState(() => _pesanNomor = 'Nomor UH wajib diisi');  // tampilkan error pada kolom nomor UH
-        return;  // hentikan proses simpan
+    int? nomor;
+    if (_jenis == 'UH') {
+      nomor = int.tryParse(_nomor.text.trim());
+      if (nomor == null || nomor < 1) {
+        setState(() => _pesanNomor = 'Nomor UH wajib diisi');
+        return;
       }
     }
 
-    final salah = <int, String>{};  // tampung kesalahan validasi per ID siswa
-    final tugas = <(SiswaKelasModel, int, NilaiGuruBaris?)>[];  // daftar nilai yang perlu ditambah atau diubah
-    for (final s in _siswa) {  // periksa isian nilai setiap siswa
-      final teks = _isi[s.idSiswa]!.text.trim();  // ambil teks nilai yang diketik
-      if (teks.isEmpty) continue;  // lewati siswa yang kolom nilainya kosong
-      final n = int.tryParse(teks);  // ubah teks nilai menjadi bilangan bulat
-      if (n == null || n < 0 || n > 100) {  // pastikan nilai berada dalam rentang 0 sampai 100
-        salah[s.idSiswa] = 'Nilai harus antara 0 dan 100';  // catat pesan error validasi untuk siswa ini
-        continue;  // lanjut cek siswa berikutnya
+    final salah = <int, String>{};
+    final tugas = <(SiswaKelasModel, int, NilaiGuruBaris?)>[];
+    for (final s in _siswa) {
+      final teks = _isi[s.idSiswa]!.text.trim();
+      if (teks.isEmpty) continue;
+      final n = int.tryParse(teks);
+      if (n == null || n < 0 || n > 100) {
+        salah[s.idSiswa] = 'Nilai harus antara 0 dan 100';
+        continue;
       }
-      final lama = _cari(s.idSiswa);  // cek apakah siswa sudah memiliki nilai tersimpan
-      if (lama != null && lama.nilai == n) continue; // tidak berubah
-      tugas.add((s, n, lama));  // masukkan ke antrean simpan (POST atau PUT)
+      final lama = _cari(s.idSiswa);
+      if (lama != null && lama.nilai == n) continue;
+      tugas.add((s, n, lama));
     }
 
-    setState(() {  // perbarui state error validasi di layar
+    setState(() {
       _pesanNomor = null;
       _salah = salah;
     });
-    if (salah.isNotEmpty) {  // batalkan simpan bila ada nilai tidak valid
-      _info('Periksa nilai yang bertanda merah.', jenis: JenisNotifikasi.peringatan);  // beri tahu pengguna untuk memperbaiki input
-      return;  // hentikan proses simpan
+    if (salah.isNotEmpty) {
+      _info('Periksa nilai yang bertanda merah.', jenis: JenisNotifikasi.peringatan);
+      return;
     }
-    if (tugas.isEmpty) {  // hentikan bila tidak ada nilai baru atau berubah
-      _info('Belum ada nilai yang diisi atau diubah.', jenis: JenisNotifikasi.info);  // informasikan tidak ada perubahan data
-      return;  // hentikan proses simpan
+    if (tugas.isEmpty) {
+      _info('Belum ada nilai yang diisi atau diubah.', jenis: JenisNotifikasi.info);
+      return;
     }
 
-    setState(() => _menyimpan = true);  // aktifkan status menyimpan dan kunci input
-    var gagal = 0;  // penghitung jumlah siswa yang gagal tersimpan
-    String? pesanGagal;  // simpan pesan error pertama untuk notifikasi
-    for (final t in tugas) {  // kirim setiap perubahan nilai satu per satu
-      try {  // coba simpan nilai siswa ke API
-        if (t.$3 == null) {  // tambah nilai baru lewat POST bila belum ada
-          await NilaiService.tambah(  // kirim permintaan tambah nilai baru
+    setState(() => _menyimpan = true);
+    var gagal = 0;
+    String? pesanGagal;
+    for (final t in tugas) {
+      try {
+        if (t.$3 == null) {
+          await NilaiService.tambah(
             idSiswa: t.$1.idSiswa,
             idMapel: idMapel,
             semester: _semester,
@@ -231,88 +296,98 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
             nomorUh: nomor,
             nilai: t.$2,
           );
-        } else {  // perbarui nilai lewat PUT bila sudah tersimpan
-          await NilaiService.ubah(t.$3!.idNilai, t.$2);  // kirim permintaan ubah nilai yang sudah ada
+        } else {
+          await NilaiService.ubah(t.$3!.idNilai, t.$2);
         }
-      } catch (e) {  // tangani error saat menyimpan nilai siswa ini
-        gagal++;  // tambah penghitung kegagalan
-        pesanGagal ??= pesanDariError(e);  // simpan pesan error pertama yang terjadi
-        salah[t.$1.idSiswa] = 'Belum tersimpan';  // tandai baris siswa yang gagal tersimpan
-        // Jaringan putus: berhenti, isian tetap di layar.
-        if (e is ApiException && e.statusCode == null) break;  // hentikan loop segera bila koneksi terputus
+      } catch (e) {
+        gagal++;
+        pesanGagal ??= pesanDariError(e);
+        salah[t.$1.idSiswa] = 'Belum tersimpan';
+        if (e is ApiException && e.statusCode == null) break;
       }
     }
-    if (!mounted) return;  // batal jika layar sudah ditutup
-    setState(() {  // matikan status menyimpan dan tampilkan penanda gagal
+    if (!mounted) return;
+    setState(() {
       _menyimpan = false;
       _salah = salah;
     });
-    await _muatNilai(senyap: true);  // segarkan cache nilai tersimpan di latar belakang
-    if (!mounted) return;  // batal jika layar sudah ditutup
-    setState(() {});  // bangun ulang tampilan agar ikon hapus terbarui
-    _info(gagal == 0 ? 'Nilai tersimpan' : 'Belum tersimpan ($gagal siswa). $pesanGagal', jenis: gagal == 0 ? JenisNotifikasi.berhasil : JenisNotifikasi.gagal);  // tampilkan ringkasan hasil penyimpanan
+    await _muatNilai(senyap: true);
+    if (!mounted) return;
+    setState(() {});
+    _info(
+      gagal == 0 ? 'Nilai tersimpan' : 'Belum tersimpan ($gagal siswa). $pesanGagal',
+      jenis: gagal == 0 ? JenisNotifikasi.berhasil : JenisNotifikasi.gagal,
+    );
   }
 
-  Future<void> _hapus(SiswaKelasModel s, NilaiGuruBaris b) async {  // konfirmasi lalu hapus nilai UH milik siswa
-    final ya = await showDialog<bool>(  // tampilkan dialog konfirmasi penghapusan nilai
+  Future<void> _hapus(SiswaKelasModel s, NilaiGuruBaris b) async {
+    if (_terkunci) return;
+    final ya = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(  // kotak dialog konfirmasi hapus UH
+      builder: (ctx) => AlertDialog(
         title: const Text('Hapus nilai UH?'),
         content: Text('Nilai UH-${b.nomorUh} milik ${s.nama} akan dihapus.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),  // tutup dialog tanpa menghapus
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Hapus')),  // tutup dialog dan lanjut hapus
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Hapus')),
         ],
       ),
     );
-    if (ya != true) return;  // batal jika pengguna menolak konfirmasi
-    try {  // coba hapus nilai UH melalui API
-      await NilaiService.hapus(b.idNilai);  // kirim permintaan DELETE nilai ke server
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      _isi[s.idSiswa]?.clear();  // kosongkan kolom input nilai siswa
-      await _muatNilai(senyap: true);  // segarkan cache nilai tersimpan secara senyap
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      setState(() {});  // perbarui UI untuk menyembunyikan ikon hapus
-      _info('Nilai UH dihapus', jenis: JenisNotifikasi.berhasil);  // tampilkan notifikasi hapus berhasil
-    } catch (e) {  // tangani kegagalan saat menghapus nilai
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      _info(pesanDariError(e), jenis: JenisNotifikasi.gagal);  // tampilkan pesan error gagal hapus
+    if (ya != true) return;
+    try {
+      await NilaiService.hapus(b.idNilai);
+      if (!mounted) return;
+      _isi[s.idSiswa]?.clear();
+      await _muatNilai(senyap: true);
+      if (!mounted) return;
+      setState(() {});
+      _info('Nilai UH dihapus', jenis: JenisNotifikasi.berhasil);
+    } catch (e) {
+      if (!mounted) return;
+      _info(pesanDariError(e), jenis: JenisNotifikasi.gagal);
     }
   }
 
   // ===================== Tampilan =====================
 
   @override
-  Widget build(BuildContext context) {  // bangun struktur utama layar
-    return Scaffold(  // kerangka halaman input nilai guru
-      body: LayarBerheader(title: 'Input Nilai', builder: _isiLayar),  // tampilkan layout berheader dengan isi layar
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: LayarBerheader(title: 'Input Nilai', builder: _isiLayar),
     );
   }
 
-    Widget _isiLayar(double tinggiHeader) {  // bangun konten utama di bawah header
-    return LayoutBuilder(  // ukur tinggi ruang tersedia untuk posisi tengah
+  Widget _isiLayar(double tinggiHeader) {
+    return LayoutBuilder(
       builder: (context, box) {
-        // Tinggi area kosong di bawah header, supaya loading/pesan tepat di tengah layar.
-        final tengah = (box.maxHeight - tinggiHeader - 16 - 24).clamp(200.0, double.infinity).toDouble();  // hitung tinggi area tengah untuk loading atau pesan
+        final tengah = (box.maxHeight - tinggiHeader - 16 - 24).clamp(200.0, double.infinity).toDouble();
 
-        Widget isi;  // penampung widget konten sesuai status layar
-        if (_memuat) {  // tampilkan loading saat memuat data awal
-          isi = SizedBox(height: tengah, child: const LoadingIndicator());  // indikator loading di tengah layar
-        } else if (_galat != null) {  // tampilkan error state jika muat awal gagal
-          isi = SizedBox(height: tengah, child: ErrorState(message: _galat!, onRetry: _muatAwal));  // widget error dengan tombol muat ulang
-        } else if (_kelas == null) {  // tampilkan pesan kosong bila guru belum jadi wali kelas
-          isi = SizedBox(  // wadah pesan belum ditetapkan sebagai wali kelas
+        Widget isi;
+        if (_memuat) {
+          isi = SizedBox(height: tengah, child: const LoadingIndicator());
+        } else if (_galat != null) {
+          isi = SizedBox(height: tengah, child: ErrorState(message: _galat!, onRetry: _muatAwal));
+        } else if (_guru == null || !_guru!.bisaMengajar) {
+          final pesan = _guru?.isGuruMapel == true
+              ? 'Mata pelajaran yang Anda ampu belum dikonfigurasi oleh Admin.'
+              : 'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.';
+          isi = SizedBox(
+            height: tengah,
+            child: EmptyState(message: pesan, icon: Icons.info_outline),
+          );
+        } else if (_guru!.isGuruMapel && _guru!.kelasAjar.isEmpty) {
+          isi = SizedBox(
             height: tengah,
             child: const EmptyState(
-              message: 'Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi Admin.',
-              icon: Icons.info_outline,
+              message: 'Belum ada kelas aktif yang sesuai dengan tingkat mata pelajaran Anda.',
+              icon: Icons.school_outlined,
             ),
           );
-        } else {  // tampilkan formulir input nilai jika data siap
-          isi = _form();  // bangun formulir filter dan tabel nilai
+        } else {
+          isi = _form();
         }
 
-        return ListView(  // daftar gulir utama yang menutup keyboard saat digeser
+        return ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.fromLTRB(12, tinggiHeader + 16, 12, 24),
           children: [isi],
@@ -321,47 +396,74 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
     );
   }
 
-  Widget _form() {  // bangun formulir pilihan filter, tabel siswa, dan tombol aksi
-    final ta = _kelas?.tahunAjaran ?? '';  // ambil teks tahun ajaran kelas aktif
-    return Column(  // susun kartu filter, tabel siswa, dan tombol secara vertikal
+  Widget _form() {
+    final guru = _guru!;
+    final ta = guru.tahunAjaran;
+    final aktifSem = guru.semesterAktif;
+    String labelSem(String s) {
+      final nama = s == 'genap' ? 'Genap' : 'Ganjil';
+      final tag = s == aktifSem ? ' (Berjalan)' : '';
+      return '$nama $ta$tag'.trim();
+    }
+
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(  // baris pertama filter: semester dan kategori penilaian
+        if (guru.isGuruMapel) ...[
+          _kartu(
+            'Pilih Kelas (${guru.namaMapel ?? 'Mapel'})',
+            _dropdown<int>(
+              nilai: _idKelas,
+              petunjuk: 'Pilih Kelas',
+              pilihan: [
+                for (final k in guru.kelasAjar)
+                  (k.id, 'Kelas ${k.nama} (${k.jumlahSiswa} siswa)'),
+              ],
+              saatUbah: _menyimpan
+                  ? null
+                  : (v) {
+                      if (v != null) _gantiKelas(v);
+                    },
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _kartu(  // kartu pilihan dropdown semester
+              child: _kartu(
                 'Pilih Semester',
-                _dropdown<String>(  // dropdown pilih semester ganjil atau genap
+                _dropdown<String>(
                   nilai: _semester,
-                  pilihan: [('ganjil', 'Ganjil $ta'.trim()), ('genap', 'Genap $ta'.trim())],
-                  saatUbah: _menyimpan  // kunci pilihan saat proses simpan berlangsung
+                  pilihan: [('ganjil', labelSem('ganjil')), ('genap', labelSem('genap'))],
+                  saatUbah: _menyimpan
                       ? null
                       : (v) {
-                          if (v == null || v == _semester) return;  // abaikan bila pilihan tidak berubah
-                          setState(() => _semester = v);  // simpan semester baru ke state
-                          _muatNilai();  // muat ulang daftar nilai untuk semester baru
+                          if (v == null || v == _semester) return;
+                          setState(() => _semester = v);
+                          _muatNilai();
                         },
                 ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _kartu(  // kartu pilihan dropdown kategori penilaian
+              child: _kartu(
                 'Pilih Kategori Penilaian',
-                _dropdown<String>(  // dropdown pilih UH, ASTS, atau ASAS
+                _dropdown<String>(
                   nilai: _jenis,
                   pilihan: _jenisList,
-                  saatUbah: _menyimpan  // kunci pilihan saat proses simpan berlangsung
+                  saatUbah: _menyimpan
                       ? null
                       : (v) {
-                          if (v == null || v == _jenis) return;  // abaikan bila kategori tidak berubah
-                          setState(() {  // ubah kategori dan perbarui kolom nilai
+                          if (v == null || v == _jenis) return;
+                          setState(() {
                             _jenis = v;
-                            if (v == 'UH' && _nomor.text.trim().isEmpty) {  // isi nomor UH otomatis bila masih kosong
-                              _nomor.text = '${_nomorBerikut()}';  // set nomor UH ke saran berikutnya
+                            if (v == 'UH' && _nomor.text.trim().isEmpty) {
+                              _nomor.text = '${_nomorBerikut()}';
                             }
-                            _isiUlang();  // isi kolom nilai sesuai kategori baru
+                            _isiUlang();
                           });
                         },
                 ),
@@ -370,42 +472,80 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
           ],
         ),
         const SizedBox(height: 10),
-        Row(  // baris kedua filter: mata pelajaran dan nomor UH
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _kartu(  // kartu pilihan dropdown mata pelajaran
+              child: _kartu(
                 'Pilih Mata Pelajaran',
-                _dropdown<int>(  // dropdown pilih mata pelajaran
+                _dropdown<int>(
                   nilai: _idMapel,
                   petunjuk: 'Pilih',
-                  pilihan: [for (final m in _mapel) (m.id, m.nama)],
-                  saatUbah: _menyimpan  // kunci pilihan saat proses simpan berlangsung
+                  pilihan: [
+                    for (final m in _mapel)
+                      (m.id, m.bisaInput ? m.nama : '${m.nama} (Guru Mapel · Lihat)'),
+                  ],
+                  saatUbah: (_menyimpan || guru.isGuruMapel)
                       ? null
                       : (v) {
-                          if (v == null || v == _idMapel) return;  // abaikan bila mata pelajaran tidak berubah
-                          setState(() => _idMapel = v);  // simpan ID mata pelajaran baru ke state
-                          _muatNilai();  // muat ulang daftar nilai untuk mapel baru
+                          if (v == null || v == _idMapel) return;
+                          setState(() => _idMapel = v);
+                          _muatNilai();
                         },
                 ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _jenis == 'UH' ? _kartu('Nomor UH', _kolomNomor()) : const SizedBox.shrink(),  // tampilkan kartu nomor UH hanya saat kategori UH
+              child: _jenis == 'UH' ? _kartu('Nomor UH', _kolomNomor()) : const SizedBox.shrink(),
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        _daftarSiswa(),  // tabel daftar siswa beserta kolom input nilai
+        if (_terkunciSemester) ...[
+          const SizedBox(height: 12),
+          _bannerKunci(
+            'Semester tidak berjalan: saat ini Semester ${aktifSem == 'genap' ? 'Genap' : 'Ganjil'} sedang berjalan. Input/ubah nilai pada semester lain dikunci (hanya lihat).',
+          ),
+        ] else if (_terkunciMapel) ...[
+          const SizedBox(height: 12),
+          _bannerKunci(
+            'Mata pelajaran ini diampu oleh Guru Mapel${_mapelTerpilih!.guruMapel.isNotEmpty ? ' (${_mapelTerpilih!.guruMapel.join(', ')})' : ''}. Wali kelas hanya dapat melihat dan mengekspor nilainya.',
+          ),
+        ],
+        const SizedBox(height: 14),
+        _daftarSiswa(),
         const SizedBox(height: 22),
-        _tombol(),  // baris tombol Batal dan Simpan
+        _tombol(),
       ],
     );
   }
 
-  Widget _kartu(String label, Widget isi) {  // bangun kartu putih berlabel untuk input filter
-    return Container(  // bingkai kartu filter dengan bayangan tipis
+  Widget _bannerKunci(String pesan) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.accentOrange),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.lock_outline, size: 18, color: AppColors.accentOrange),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              pesan,
+              style: const TextStyle(fontSize: 12, color: AppColors.textDark, height: 1.35),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kartu(String label, Widget isi) {
+    return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: AppColors.white,
@@ -416,7 +556,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(  // label judul kartu filter
+          Text(
             label,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textDark),
           ),
@@ -427,23 +567,23 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
     );
   }
 
-  Widget _dropdown<T>({  // bangun widget dropdown generik bergaya kotak
+  Widget _dropdown<T>({
     required T? nilai,
     required List<(T, String)> pilihan,
     required ValueChanged<T?>? saatUbah,
     String? petunjuk,
   }) {
-    return Container(  // wadah kotak berbingkai untuk dropdown
+    return Container(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: saatUbah == null ? const Color(0xFFF3F3F3) : AppColors.white,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.border),
       ),
-      child: DropdownButtonHideUnderline(  // sembunyikan garis bawah bawaan dropdown
-        child: DropdownButton<T>(  // tombol dropdown pilihan nilai generik
-          value: nilai,
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: pilihan.any((p) => p.$1 == nilai) ? nilai : null,
           isExpanded: true,
           hint: petunjuk == null
               ? null
@@ -451,8 +591,8 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
           icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textDark),
           style: const TextStyle(fontSize: 12, color: AppColors.textDark, fontFamily: 'Poppins'),
           items: [
-            for (final p in pilihan)  // bangun item menu untuk tiap opsi pilihan
-              DropdownMenuItem<T>(  // satu baris opsi di menu dropdown
+            for (final p in pilihan)
+              DropdownMenuItem<T>(
                 value: p.$1,
                 child: Text(p.$2, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
@@ -463,17 +603,17 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
     );
   }
 
-  Widget _kolomNomor() {  // bangun kolom input angka untuk nomor UH
-    return SizedBox(  // sesuaikan tinggi kolom saat pesan error tampil
+  Widget _kolomNomor() {
+    return SizedBox(
       height: _pesanNomor == null ? 40 : 62,
-      child: TextField(  // input teks numerik nomor UH
+      child: TextField(
         controller: _nomor,
         enabled: !_menyimpan,
         keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],  // batasi input hanya menerima angka
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         maxLength: 3,
         style: const TextStyle(fontSize: 12, color: AppColors.textDark),
-        onChanged: (_) => setState(_isiUlang),  // muat ulang nilai tiap siswa saat nomor UH diubah
+        onChanged: (_) => setState(_isiUlang),
         decoration: InputDecoration(
           isDense: true,
           counterText: '',
@@ -494,21 +634,21 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
     );
   }
 
-  Widget _daftarSiswa() {  // pilih tampilan tabel siswa berdasarkan status data
-    if (_idMapel == null) {  // tampilkan pesan kosong bila belum ada mapel
-      return const EmptyState(message: 'Belum ada mata pelajaran.');  // state kosong belum ada mata pelajaran
+  Widget _daftarSiswa() {
+    if (_idMapel == null) {
+      return const EmptyState(message: 'Belum ada mata pelajaran.');
     }
-    if (_memuatNilai) {  // tampilkan indikator saat nilai sedang dimuat
-      return const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: LoadingIndicator());  // indikator loading di area tabel siswa
+    if (_memuatNilai) {
+      return const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: LoadingIndicator());
     }
-    if (_galatNilai != null) {  // tampilkan pesan error bila muat nilai gagal
-      return ErrorState(message: _galatNilai!, onRetry: _muatNilai);  // widget error dengan tombol muat ulang nilai
+    if (_galatNilai != null) {
+      return ErrorState(message: _galatNilai!, onRetry: _muatNilai);
     }
-    if (_siswa.isEmpty) {  // tampilkan pesan kosong bila kelas belum punya siswa
-      return const EmptyState(message: 'Belum ada siswa aktif di kelas ini.');  // state kosong belum ada siswa aktif
+    if (_siswa.isEmpty) {
+      return const EmptyState(message: 'Belum ada siswa aktif di kelas ini.');
     }
-    final tampilHapus = _jenis == 'UH'; // ikon hapus hanya untuk UH
-    return Container(  // bingkai luar tabel input nilai siswa
+    final tampilHapus = _jenis == 'UH' && !_terkunci;
+    return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(10),
@@ -516,8 +656,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
         boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 6, offset: Offset(0, 2))],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Table(  // tabel tiga kolom: nomor, nama siswa, dan nilai
-        // Garis tabel: horizontal dan vertikal di antara semua sel.
+      child: Table(
         border: const TableBorder.symmetric(
           inside: BorderSide(color: AppColors.border, width: 1),
         ),
@@ -525,29 +664,27 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
         columnWidths: {
           0: const FixedColumnWidth(48),
           1: const FlexColumnWidth(),
-          // Kolom Nilai memuat kotak nilai, dan (khusus UH) ikon hapus di sebelahnya.
           2: FixedColumnWidth(tampilHapus ? 124 : 88),
         },
         children: [
-          TableRow(  // baris header judul kolom tabel
+          TableRow(
             decoration: const BoxDecoration(color: AppColors.cardBeige),
             children: [
-              _selKepala('No.', tengah: true),  // judul kolom nomor absen
-              _selKepala('Nama Siswa'),  // judul kolom nama siswa
-              _selKepala('Nilai', tengah: true),  // judul kolom input nilai
+              _selKepala('No.', tengah: true),
+              _selKepala('Nama Siswa'),
+              _selKepala('Nilai', tengah: true),
             ],
           ),
-          for (var i = 0; i < _siswa.length; i++) _baris(_siswa[i], i, tampilHapus),  // buat satu baris input untuk setiap siswa
+          for (var i = 0; i < _siswa.length; i++) _baris(_siswa[i], i, tampilHapus),
         ],
       ),
     );
   }
 
   static const _gayaKepala =
-      TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textDark);  // gaya teks header kolom tabel
+      TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textDark);
 
-  /// Sel judul kolom. Padding sama dengan sel isi supaya teks lurus dengan baris di bawahnya.
-  Widget _selKepala(String teks, {bool tengah = false}) {  // bangun sel header tabel dengan perataan opsional
+  Widget _selKepala(String teks, {bool tengah = false}) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: tengah ? 4 : 10, vertical: 12),
       child: Align(
@@ -557,16 +694,17 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
     );
   }
 
-  TableRow _baris(SiswaKelasModel s, int i, bool tampilHapus) {  // bangun satu baris tabel untuk seorang siswa
-    final salah = _salah[s.idSiswa];  // ambil pesan error validasi milik siswa jika ada
-    final ada = _cari(s.idSiswa);  // cari nilai tersimpan siswa pada filter aktif
-    final bisaHapus = _jenis == 'UH' && ada != null;  // tombol hapus aktif hanya untuk UH yang sudah tersimpan
-    return TableRow(  // baris data nomor, nama, dan input nilai siswa
+  TableRow _baris(SiswaKelasModel s, int i, bool tampilHapus) {
+    final salah = _salah[s.idSiswa];
+    final ada = _cari(s.idSiswa);
+    final bisaHapus = tampilHapus && ada != null;
+    final bisaKetik = !_menyimpan && !_terkunci;
+    return TableRow(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
           child: Center(
-            child: Text(  // tampilkan nomor absen atau urutan baris
+            child: Text(
               '${s.nomorAbsen ?? i + 1}.',
               style: const TextStyle(fontSize: 13, color: AppColors.textDark),
             ),
@@ -580,7 +718,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(  // tampilkan nama lengkap siswa
+                Text(
                   s.nama,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -590,8 +728,8 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
                     color: AppColors.textDark,
                   ),
                 ),
-                if (salah != null)  // tampilkan pesan error di bawah nama jika tidak valid
-                  Text(salah, style: const TextStyle(fontSize: 11, color: AppColors.accentRed)),  // teks error validasi berwarna merah
+                if (salah != null)
+                  Text(salah, style: const TextStyle(fontSize: 11, color: AppColors.accentRed)),
               ],
             ),
           ),
@@ -601,43 +739,48 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
           child: Row(
             children: [
               Expanded(
-                child: TextField(  // kotak input angka nilai siswa (0–100)
-            controller: _isi[s.idSiswa],
-            enabled: !_menyimpan,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],  // batasi input hanya karakter digit
-            maxLength: 3,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textDark),
-            onChanged: (_) {  // hapus tanda merah begitu nilai mulai diperbaiki
-              if (_salah.containsKey(s.idSiswa)) setState(() => _salah.remove(s.idSiswa));  // hilangkan error siswa dari state saat diketik
-            },
-            decoration: InputDecoration(
-              isDense: true,
-              counterText: '',
-              // Tanpa hintText: tanda "-" dulu menimpa kursor saat mengetik.
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
+                child: TextField(
+                  controller: _isi[s.idSiswa],
+                  enabled: bisaKetik,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  maxLength: 3,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: bisaKetik ? AppColors.textDark : AppColors.textMuted,
+                  ),
+                  onChanged: (_) {
+                    if (_salah.containsKey(s.idSiswa)) setState(() => _salah.remove(s.idSiswa));
+                  },
+                  decoration: InputDecoration(
+                    isDense: true,
+                    counterText: '',
+                    filled: !bisaKetik,
+                    fillColor: const Color(0xFFF3F3F3),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
+                    ),
+                  ),
+                ),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: salah != null ? AppColors.accentRed : AppColors.border),
-              ),
-            ),
-          ),
-              ),
-              if (tampilHapus)  // sediakan ruang ikon hapus saat kategori UH
+              if (tampilHapus)
                 SizedBox(
                   width: 36,
                   height: 40,
-                  child: bisaHapus  // tampilkan ikon hapus hanya jika nilai UH sudah tersimpan
-                      ? IconButton(  // tombol hapus nilai UH milik siswa
+                  child: bisaHapus
+                      ? IconButton(
                           padding: EdgeInsets.zero,
                           tooltip: 'Hapus nilai UH',
                           icon: const Icon(Icons.delete_outline, color: AppColors.accentRed, size: 22),
-                          onPressed: _menyimpan ? null : () => _hapus(s, ada),  // buka konfirmasi hapus saat tombol ditekan
+                          onPressed: _menyimpan ? null : () => _hapus(s, ada),
                         )
                       : null,
                 ),
@@ -648,15 +791,15 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
     );
   }
 
-  Widget _tombol() {  // bangun baris tombol Batal dan Simpan di bagian bawah
-    return Row(  // sejajarkan tombol Batal dan Simpan di tengah
+  Widget _tombol() {
+    return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         SizedBox(
           width: 110,
           height: 44,
-          child: OutlinedButton(  // tombol batal untuk kembali ke halaman sebelumnya
-            onPressed: _menyimpan ? null : () => Navigator.of(context).maybePop(),  // tutup layar bila tidak sedang menyimpan
+          child: OutlinedButton(
+            onPressed: _menyimpan ? null : () => Navigator.of(context).maybePop(),
             style: OutlinedButton.styleFrom(
               backgroundColor: AppColors.white,
               foregroundColor: AppColors.textDark,
@@ -666,29 +809,31 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {  // penge
             child: const Text('Batal', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
           ),
         ),
-        const SizedBox(width: 12),
-        SizedBox(
-          width: 110,
-          height: 44,
-          child: ElevatedButton(  // tombol simpan seluruh perubahan nilai
-            onPressed: (_menyimpan || _memuatNilai || _idMapel == null) ? null : _simpan,  // nonaktifkan simpan saat sibuk atau mapel kosong
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.6),
-              disabledForegroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        if (!_terkunci) ...[
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 110,
+            height: 44,
+            child: ElevatedButton(
+              onPressed: (_menyimpan || _memuatNilai || _idMapel == null) ? null : _simpan,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.6),
+                disabledForegroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: _menyimpan
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                    )
+                  : const Text('Simpan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             ),
-            child: _menyimpan  // tampilkan loading putar saat proses simpan berjalan
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),  // indikator putar pada tombol simpan
-                  )
-                : const Text('Simpan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),  // label teks tombol simpan
           ),
-        ),
+        ],
       ],
     );
   }

@@ -1,17 +1,37 @@
 import 'package:si_kesa/utils/json_helper.dart';
 
-/// GET /api/wali/siswa. namaWaliKelas hanya terisi bila backend mengirimnya (belum ada pada kontrak v1).
-class SiswaModel {  // model profil lengkap siswa untuk tampilan wali murid
-  final String nama;  // nama lengkap siswa
-  final String nisn;  // nomor induk siswa nasional
-  final String namaKelas;  // nama kelas siswa saat ini
-  final int tingkatKelas;  // tingkat jenjang kelas dalam angka
-  final int? nomorAbsen;  // nomor urut absen siswa di kelas
-  final String tahunAjaran;  // nama tahun ajaran aktif
-  final String semester;  // semester berjalan siswa
-  final String? namaWaliKelas;  // nama guru wali kelas bila tersedia
+/// Status absensi anak hari ini (untuk ditampilkan langsung di Home Mobile Wali, Poin 8).
+class AbsensiHariIniModel {
+  final String tanggal; // YYYY-MM-DD
+  final String status; // hadir | sakit | izin | alpa | belum | libur
+  final String? keteranganLibur;
 
-  const SiswaModel({  // konstruktor data profil siswa
+  const AbsensiHariIniModel({
+    required this.tanggal,
+    required this.status,
+    this.keteranganLibur,
+  });
+
+  factory AbsensiHariIniModel.fromJson(Map<String, dynamic> j) => AbsensiHariIniModel(
+        tanggal: '${j['tanggal'] ?? ''}',
+        status: '${j['status'] ?? 'belum'}'.toLowerCase(),
+        keteranganLibur: j['keterangan_libur'] as String?,
+      );
+}
+
+/// GET /api/wali/siswa. Memuat data siswa + status absensi hari ini.
+class SiswaModel {
+  final String nama;
+  final String nisn;
+  final String namaKelas;
+  final int tingkatKelas;
+  final int? nomorAbsen;
+  final String tahunAjaran;
+  final String semester;
+  final String? namaWaliKelas;
+  final AbsensiHariIniModel? absensiHariIni;
+
+  const SiswaModel({
     required this.nama,
     required this.nisn,
     required this.namaKelas,
@@ -20,9 +40,10 @@ class SiswaModel {  // model profil lengkap siswa untuk tampilan wali murid
     required this.tahunAjaran,
     required this.semester,
     this.namaWaliKelas,
+    this.absensiHariIni,
   });
 
-  factory SiswaModel.fromJson(Map<String, dynamic> j) => SiswaModel(  // bangun model siswa dari JSON API
+  factory SiswaModel.fromJson(Map<String, dynamic> j) => SiswaModel(
         nama: j['nama_siswa'] as String,
         nisn: j['nisn'] as String,
         namaKelas: j['nama_kelas'] as String,
@@ -31,5 +52,8 @@ class SiswaModel {  // model profil lengkap siswa untuk tampilan wali murid
         tahunAjaran: j['tahun_ajaran'] as String,
         semester: j['semester'] as String,
         namaWaliKelas: j['nama_wali_kelas'] as String?,
+        absensiHariIni: j['absensi_hari_ini'] is Map<String, dynamic>
+            ? AbsensiHariIniModel.fromJson(j['absensi_hari_ini'] as Map<String, dynamic>)
+            : null,
       );
 }

@@ -16,71 +16,76 @@ import 'package:si_kesa/widgets/loading_indicator.dart';
 
 /// Rincian nilai satu siswa pada semester berjalan: satu tabel berisi semua mata pelajaran
 /// dengan kolom UH-1.., ASTS, dan ASAS. Hanya baca; tombol Unduh Laporan mengunduh Excel nilai siswa ini.
-class DetailRekapNilaiScreen extends StatefulWidget {  // layar detail rekap nilai per siswa
-  final SiswaKelasModel siswa;  // data siswa yang ditampilkan
-  final KelasModel kelas;  // data kelas dan semester siswa
+class DetailRekapNilaiScreen extends StatefulWidget {
+  final SiswaKelasModel siswa;
+  final KelasModel kelas;
+  final bool isGuruMapel;
 
-  const DetailRekapNilaiScreen({super.key, required this.siswa, required this.kelas});  // konstruktor dengan data siswa dan kelas
+  const DetailRekapNilaiScreen({
+    super.key,
+    required this.siswa,
+    required this.kelas,
+    this.isGuruMapel = false,
+  });
 
   @override
-  State<DetailRekapNilaiScreen> createState() => _DetailRekapNilaiScreenState();  // buat state layar detail rekap nilai
+  State<DetailRekapNilaiScreen> createState() => _DetailRekapNilaiScreenState();
 }
 
-class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // pengelola state layar detail rekap nilai
-  static const _lebarKiri = 150.0;  // lebar kolom tetap mata pelajaran
-  static const _lebarNilai = 56.0;  // lebar setiap kolom nilai
-  static const _garisSisi = BorderSide(color: AppColors.border, width: 1);  // garis batas sel tabel
-  static const _tinggiKepala = 44.0;  // tinggi baris header tabel
-  static const _tinggiBaris = 60.0;  // tinggi tiap baris mata pelajaran
+class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {
+  static const _lebarKiri = 150.0;
+  static const _lebarNilai = 56.0;
+  static const _garisSisi = BorderSide(color: AppColors.border, width: 1);
+  static const _tinggiKepala = 44.0;
+  static const _tinggiBaris = 60.0;
 
-  List<MapelModel> _mapel = const [];  // daftar seluruh mata pelajaran
-  List<NilaiGuruBaris> _nilai = const [];  // daftar nilai siswa dari API
+  List<MapelModel> _mapel = const [];
+  List<NilaiGuruBaris> _nilai = const [];
   Map<String, int> _peta = const {}; // kunci: "idMapel|UH|nomor" atau "idMapel|ASTS|0"
-  bool _memuat = true;  // status loading muat data awal
-  String? _galat;  // pesan error saat gagal memuat data
-  bool _mengunduh = false;  // status proses unduh laporan Excel
+  late String _semester = widget.kelas.semester == 'genap' ? 'genap' : 'ganjil';
+  bool _memuat = true;
+  String? _galat;
+  bool _mengunduh = false;
 
-  String get _semester => widget.kelas.semester == 'genap' ? 'genap' : 'ganjil';  // normalisasi nilai semester berjalan
-
-  String get _teksSemester {  // teks tampilan semester dan tahun ajaran
-    final label = _semester == 'genap' ? 'Genap' : 'Ganjil';  // ubah semester menjadi label kapital
-    return 'Semester $label ${widget.kelas.tahunAjaran}'.trim();  // gabungkan label semester dan tahun ajaran
+  String get _teksSemester {
+    final label = _semester == 'genap' ? 'Genap' : 'Ganjil';
+    return 'Semester $label ${widget.kelas.tahunAjaran}'.trim();
   }
 
   @override
-  void initState() {  // inisialisasi state saat layar dibuka
+  void initState() {
     super.initState();
-    _muat();  // muat data mapel dan nilai siswa
+    _muat();
   }
 
-  Future<void> _muat({bool tarik = false}) async {  // ambil daftar mapel dan nilai siswa dari API
-    if (!tarik) {  // tampilkan loading penuh bila bukan tarik segar
-      setState(() {  // set status memuat dan bersihkan error
+  Future<void> _muat({bool tarik = false}) async {
+    if (!tarik) {
+      setState(() {
         _memuat = true;
         _galat = null;
       });
     }
-    try {  // coba ambil data secara paralel
-      final h = await Future.wait<dynamic>([  // jalankan dua permintaan API bersamaan
-        NilaiService.mapel(),  // ambil daftar semua mata pelajaran
-        NilaiService.daftar(idSiswa: widget.siswa.idSiswa, semester: _semester),  // ambil nilai siswa pada semester ini
+    try {
+      final h = await Future.wait<dynamic>([
+        NilaiService.mapel(),
+        NilaiService.daftar(idSiswa: widget.siswa.idSiswa, semester: _semester),
       ]);
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      final nilai = h[1] as List<NilaiGuruBaris>;  // ekstrak hasil daftar nilai siswa
-      final peta = <String, int>{};  // siapkan peta nilai agar pencarian cepat
-      for (final b in nilai) {  // petakan tiap nilai berdasarkan mapel dan jenis
-        peta['${b.idMapel}|${b.jenis}|${b.jenis == 'UH' ? (b.nomorUh ?? 0) : 0}'] = b.nilai;  // simpan nilai ke kunci unik sel tabel
+      if (!mounted) return;
+      final nilai = h[1] as List<NilaiGuruBaris>;
+      final peta = <String, int>{};
+      for (final b in nilai) {
+        peta['${b.idMapel}|${b.jenis}|${b.jenis == 'UH' ? (b.nomorUh ?? 0) : 0}'] = b.nilai;
       }
-      setState(() {  // perbarui state dengan data yang berhasil dimuat
+      setState(() {
         _mapel = h[0] as List<MapelModel>;
         _nilai = nilai;
         _peta = peta;
         _memuat = false;
         _galat = null;
       });
-    } catch (e) {  // tangani kegagalan saat memuat data
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      setState(() {  // simpan pesan error dan matikan loading
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
         _galat = pesanDariError(e);
         _memuat = false;
       });
@@ -88,76 +93,79 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
   }
 
   /// Jumlah kolom UH: minimal 3, bertambah bila ada UH dengan nomor lebih besar.
-  int get _jumlahUh {  // hitung jumlah kolom UH yang ditampilkan
-    var maks = 3;  // minimal tampilkan tiga kolom UH
-    for (final b in _nilai) {  // cek nomor UH tertinggi dari data nilai
-      final n = b.nomorUh ?? 0;  // ambil nomor UH atau nol jika kosong
-      if (b.jenis == 'UH' && n > maks && n <= 50) maks = n;  // perbarui batas kolom UH hingga maksimal 50
+  int get _jumlahUh {
+    var maks = 3;
+    for (final b in _nilai) {
+      final n = b.nomorUh ?? 0;
+      if (b.jenis == 'UH' && n > maks && n <= 50) maks = n;
     }
-    return maks;  // kembalikan jumlah kolom UH akhir
+    return maks;
   }
 
-  void _info(String pesan, {JenisNotifikasi jenis = JenisNotifikasi.info}) {  // tampilkan notifikasi toast ke pengguna
-    tampilkanNotifikasi(context, pesan, jenis: jenis);  // panggil helper notifikasi dengan jenis terkait
+  void _info(String pesan, {JenisNotifikasi jenis = JenisNotifikasi.info}) {
+    tampilkanNotifikasi(context, pesan, jenis: jenis);
   }
 
   /// Unduh Excel nilai siswa ini (semua mapel), lalu buka menu Bagikan.
-  Future<void> _unduh() async {  // unduh berkas Excel rekap nilai siswa
+  Future<void> _unduh() async {
     if (_mengunduh) return; // cegah ketukan ganda
-    final kelas = widget.kelas;  // ambil data kelas siswa saat ini
-    if (kelas.idTahunAjaran == 0) {  // cegah unduh jika ID tahun ajaran tidak valid
-      _info('Data kelas belum lengkap. Kembali ke daftar siswa lalu coba lagi.', jenis: JenisNotifikasi.peringatan);  // beri peringatan data kelas belum lengkap
-      return;  // hentikan proses unduh
+    final kelas = widget.kelas;
+    if (kelas.idTahunAjaran == 0) {
+      _info('Data kelas belum lengkap. Kembali ke daftar siswa lalu coba lagi.', jenis: JenisNotifikasi.peringatan);
+      return;
     }
-    setState(() => _mengunduh = true);  // aktifkan indikator loading pada tombol unduh
-    try {  // coba unduh dan bagikan file Excel
-      final bytes = await LaporanService.unduh(  // unduh byte file Excel nilai dari API
+    setState(() => _mengunduh = true);
+    try {
+      final bytes = await LaporanService.unduh(
         idTahunAjaran: kelas.idTahunAjaran,
         semester: _semester,
         jenis: 'nilai',
+        idKelas: widget.isGuruMapel ? kelas.id : null,
         idSiswa: widget.siswa.idSiswa,
       );
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      await bagikanExcel(  // buka dialog bagikan untuk berkas Excel
+      if (!mounted) return;
+      await bagikanExcel(
         bytes,
         'Rekap-Nilai-${namaBerkasAman(widget.siswa.nama)}-$_semester-${namaBerkasAman(kelas.tahunAjaran)}.xlsx',
       );
-    } catch (e) {  // tangani kegagalan proses unduh
-      if (!mounted) return;  // batal jika layar sudah ditutup
-      _info(pesanDariError(e), jenis: JenisNotifikasi.gagal);  // tampilkan pesan error unduh ke pengguna
-    } finally {  // pastikan status unduh selalu direset
-      if (mounted) setState(() => _mengunduh = false);  // matikan indikator loading tombol unduh
+    } catch (e) {
+      if (!mounted) return;
+      _info(pesanDariError(e), jenis: JenisNotifikasi.gagal);
+    } finally {
+      if (mounted) setState(() => _mengunduh = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {  // bangun struktur utama layar
-    return Scaffold(  // kerangka halaman detail rekap nilai
-      body: LayarBerheader(title: 'Detail Rekap Nilai', builder: _isiLayar),  // tampilkan layout berheader dengan isi layar
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: LayarBerheader(title: 'Detail Rekap Nilai', builder: _isiLayar),
     );
   }
 
-  Widget _isiLayar(double tinggiHeader) {  // bangun konten utama di bawah header
-    return LayoutBuilder(  // ukur tinggi ruang tersedia untuk penempatan loading
+  Widget _isiLayar(double tinggiHeader) {
+    return LayoutBuilder(
       builder: (context, box) {
         // Tinggi area kosong di bawah header, supaya loading tepat di tengah layar.
-        final tengah = (box.maxHeight - tinggiHeader - 16 - 24).clamp(200.0, double.infinity).toDouble();  // hitung tinggi area tengah untuk indikator loading
+        final tengah = (box.maxHeight - tinggiHeader - 16 - 24).clamp(200.0, double.infinity).toDouble();
 
-        return RefreshIndicator(  // fitur tarik ke bawah untuk menyegarkan data
+        return RefreshIndicator(
           color: AppColors.primary,
           edgeOffset: tinggiHeader,
-          onRefresh: () => _muat(tarik: true),  // muat ulang data saat ditarik
-          child: ListView(  // daftar gulir vertikal untuk konten layar
+          onRefresh: () => _muat(tarik: true),
+          child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(16, tinggiHeader + 16, 16, 24),
-            children: _memuat  // tampilkan loading atau konten utama rekap
-                ? [SizedBox(height: tengah, child: const LoadingIndicator())]  // indikator loading di tengah layar
+            children: _memuat
+                ? [SizedBox(height: tengah, child: const LoadingIndicator())]
                 : [
-                    _kartuSiswa(),  // kartu identitas siswa dan semester
+                    _kartuSiswa(),
+                    const SizedBox(height: 12),
+                    _pilihSemester(),
                     const SizedBox(height: 16),
-                    _isiTabel(),  // area tabel rekap nilai atau status kosong/error
+                    _isiTabel(),
                     const SizedBox(height: 18),
-                    _tombolUnduh(),  // tombol unduh laporan Excel
+                    _tombolUnduh(),
                   ],
           ),
         );
@@ -165,8 +173,8 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
     );
   }
 
-  Widget _kartuSiswa() {  // bangun kartu informasi singkat siswa
-    return Container(  // wadah kartu identitas siswa berwarna hijau lembut
+  Widget _kartuSiswa() {
+    return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: const Color(0xFFF1F6E3),
@@ -175,32 +183,32 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
       ),
       child: Row(
         children: [
-          Container(  // kotak ikon avatar profil siswa
+          Container(
             width: 52,
             height: 52,
             decoration: BoxDecoration(
               color: AppColors.headerGreen,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.person, color: Colors.white, size: 34),  // ikon profil standar siswa
+            child: const Icon(Icons.person, color: Colors.white, size: 34),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(  // tampilkan nama lengkap siswa
+                Text(
                   widget.siswa.nama,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
                 ),
                 const SizedBox(height: 2),
-                Text(  // tampilkan nama kelas siswa
+                Text(
                   'Kelas ${widget.kelas.nama}',
                   style: const TextStyle(fontSize: 11, color: AppColors.textDark),
                 ),
-                Text(  // tampilkan semester dan tahun ajaran
+                Text(
                   _teksSemester,
                   style: const TextStyle(fontSize: 11, color: AppColors.textDark),
                 ),
@@ -212,20 +220,61 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
     );
   }
 
-  Widget _isiTabel() {  // pilih tampilan tabel berdasarkan status data
-    if (_memuat) {  // tampilkan indikator saat data masih dimuat
-      return const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: LoadingIndicator());  // tampilkan widget loading di area tabel
+  Widget _pilihSemester() {
+    Widget tombol(String nilai, String label) {
+      final aktif = _semester == nilai;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () {
+            if (_semester == nilai) return;
+            setState(() => _semester = nilai);
+            _muat();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: aktif ? AppColors.headerGreen : AppColors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: aktif ? AppColors.headerGreen : AppColors.border),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: aktif ? Colors.white : AppColors.textDark,
+              ),
+            ),
+          ),
+        ),
+      );
     }
-    if (_galat != null) {  // tampilkan pesan error jika muat data gagal
-      return ErrorState(message: _galat!, onRetry: _muat);  // widget error dengan tombol coba lagi
-    }
-    if (_mapel.isEmpty) {  // tampilkan status kosong jika belum ada mapel
-      return const EmptyState(message: 'Belum ada mata pelajaran.');  // pesan belum ada mata pelajaran
-    }
-    return Column(  // susun tabel nilai dan catatan opsional di bawahnya
+
+    return Row(
       children: [
-        _tabel(),  // tampilkan tabel rekap nilai per mapel
-        if (_nilai.isEmpty)  // tampilkan keterangan bila belum ada nilai terisi
+        tombol('ganjil', 'Semester Ganjil'),
+        const SizedBox(width: 10),
+        tombol('genap', 'Semester Genap'),
+      ],
+    );
+  }
+
+  Widget _isiTabel() {
+    if (_memuat) {
+      return const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: LoadingIndicator());
+    }
+    if (_galat != null) {
+      return ErrorState(message: _galat!, onRetry: _muat);
+    }
+    if (_mapel.isEmpty) {
+      return const EmptyState(message: 'Belum ada mata pelajaran.');
+    }
+    return Column(
+      children: [
+        _tabel(),
+        if (_nilai.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 10),
             child: Text(
@@ -237,14 +286,14 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
     );
   }
 
-  Widget _tabel() {  // bangun tabel dua bagian (kolom mapel tetap dan nilai geser)
-    final kolom = <(String, String, int)>[  // definisikan daftar kolom nilai (label, jenis, nomor)
-      for (var i = 1; i <= _jumlahUh; i++) ('UH-$i', 'UH', i),  // buat kolom UH-1 sampai UH terakhir
-      ('ASTS', 'ASTS', 0),  // tambahkan kolom nilai ASTS
-      ('ASAS', 'ASAS', 0),  // tambahkan kolom nilai ASAS
+  Widget _tabel() {
+    final kolom = <(String, String, int)>[
+      for (var i = 1; i <= _jumlahUh; i++) ('UH-$i', 'UH', i),
+      ('ASTS', 'ASTS', 0),
+      ('ASAS', 'ASAS', 0),
     ];
 
-    return Container(  // bingkai luar tabel dengan bayangan dan sudut membulat
+    return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(10),
@@ -256,25 +305,25 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Kiri (tetap): Mata Pelajaran
-          Container(  // panel kiri tetap berisi daftar mata pelajaran
+          Container(
             width: _lebarKiri,
             decoration: const BoxDecoration(border: Border(right: _garisSisi)),
             child: Column(
               children: [
-                _kepalaKiri(),  // header kolom mata pelajaran
-                for (var i = 0; i < _mapel.length; i++) _barisKiri(_mapel[i], i == _mapel.length - 1),  // buat baris nama tiap mata pelajaran
+                _kepalaKiri(),
+                for (var i = 0; i < _mapel.length; i++) _barisKiri(_mapel[i], i == _mapel.length - 1),
               ],
             ),
           ),
           // Kanan (bisa digeser): UH-1.., ASTS, ASAS
-          Expanded(  // panel kanan yang mengisi sisa lebar layar
-            child: SingleChildScrollView(  // gulir horizontal untuk kolom nilai
+          Expanded(
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Column(
                 children: [
-                  _kepalaKanan(kolom),  // header kolom UH, ASTS, dan ASAS
-                  for (var i = 0; i < _mapel.length; i++)  // ulangi untuk setiap baris mata pelajaran
-                    _barisKanan(_mapel[i], kolom, i == _mapel.length - 1),  // buat baris nilai untuk mapel ke-i
+                  _kepalaKanan(kolom),
+                  for (var i = 0; i < _mapel.length; i++)
+                    _barisKanan(_mapel[i], kolom, i == _mapel.length - 1),
                 ],
               ),
             ),
@@ -285,10 +334,10 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
   }
 
   static const _gayaKepala =
-      TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textDark);  // gaya teks header kolom tabel
+      TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textDark);
 
-  Widget _kepalaKiri() {  // bangun sel header untuk kolom mata pelajaran
-    return Container(  // wadah header kiri dengan warna krem
+  Widget _kepalaKiri() {
+    return Container(
       height: _tinggiKepala,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -300,8 +349,8 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
     );
   }
 
-  Widget _kepalaKanan(List<(String, String, int)> kolom) {  // bangun baris header untuk kolom-kolom nilai
-    return Container(  // wadah header kanan dengan garis bawah
+  Widget _kepalaKanan(List<(String, String, int)> kolom) {
+    return Container(
       height: _tinggiKepala,
       decoration: const BoxDecoration(
         color: AppColors.cardBeige,
@@ -310,32 +359,32 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var j = 0; j < kolom.length; j++)  // buat sel header untuk tiap kolom nilai
-            Container(  // kotak judul satu kolom nilai
+          for (var j = 0; j < kolom.length; j++)
+            Container(
               width: _lebarNilai,
               alignment: Alignment.center,
               // garis pemisah antar kolom (kolom terakhir tidak, sudah ada garis tepi luar)
               decoration: BoxDecoration(
                 border: j == kolom.length - 1 ? null : const Border(right: _garisSisi),
               ),
-              child: Text(kolom[j].$1, textAlign: TextAlign.center, style: _gayaKepala),  // tampilkan label kolom (UH-x, ASTS, ASAS)
+              child: Text(kolom[j].$1, textAlign: TextAlign.center, style: _gayaKepala),
             ),
         ],
       ),
     );
   }
 
-  BoxDecoration _garis(bool terakhir) => BoxDecoration(  // dekorasi garis bawah kecuali pada baris terakhir
+  BoxDecoration _garis(bool terakhir) => BoxDecoration(
         border: terakhir ? null : const Border(bottom: _garisSisi),
       );
 
-  Widget _barisKiri(MapelModel m, bool terakhir) {  // bangun sel nama satu mata pelajaran
-    return Container(  // wadah sel nama mapel pada kolom kiri
+  Widget _barisKiri(MapelModel m, bool terakhir) {
+    return Container(
       height: _tinggiBaris,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: _garis(terakhir),
-      child: Text(  // tampilkan nama mata pelajaran maksimal tiga baris
+      child: Text(
         m.nama,
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
@@ -349,54 +398,54 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {  // p
     );
   }
 
-  Widget _barisKanan(MapelModel m, List<(String, String, int)> kolom, bool terakhir) {  // bangun satu baris sel nilai untuk mapel tertentu
-    return Container(  // wadah baris nilai pada kolom kanan
+  Widget _barisKanan(MapelModel m, List<(String, String, int)> kolom, bool terakhir) {
+    return Container(
       height: _tinggiBaris,
       decoration: _garis(terakhir),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var j = 0; j < kolom.length; j++)  // isi setiap sel nilai sesuai definisi kolom
-            Container(  // kotak satu sel nilai dengan garis pemisah
+          for (var j = 0; j < kolom.length; j++)
+            Container(
               width: _lebarNilai,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 border: j == kolom.length - 1 ? null : const Border(right: _garisSisi),
               ),
-              child: _sel(_peta['${m.id}|${kolom[j].$2}|${kolom[j].$3}']),  // ambil nilai dari peta berdasarkan kunci sel
+              child: _sel(_peta['${m.id}|${kolom[j].$2}|${kolom[j].$3}']),
             ),
         ],
       ),
     );
   }
 
-  Widget _sel(int? nilai) {  // bangun tampilan teks isi sel nilai
-    if (nilai == null) {  // tampilkan tanda strip bila nilai belum ada
-      return const Text('-', style: TextStyle(fontSize: 13, color: AppColors.textMuted));  // teks penanda nilai kosong
+  Widget _sel(int? nilai) {
+    if (nilai == null) {
+      return const Text('-', style: TextStyle(fontSize: 13, color: AppColors.textMuted));
     }
-    return Text(  // tampilkan angka nilai dengan warna oranye tebal
+    return Text(
       '$nilai',
       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.accentOrange),
     );
   }
 
-  Widget _tombolUnduh() {  // bangun tombol unduh laporan Excel
-    return Material(  // latar tombol hijau dengan sudut kapsul
+  Widget _tombolUnduh() {
+    return Material(
       color: AppColors.headerGreen,
       borderRadius: BorderRadius.circular(28),
-      child: InkWell(  // efek riak sentuh saat tombol ditekan
+      child: InkWell(
         borderRadius: BorderRadius.circular(28),
-        onTap: _mengunduh ? null : _unduh,  // nonaktifkan klik selama proses unduh berlangsung
+        onTap: _mengunduh ? null : _unduh,
         child: Container(
           height: 50,
           alignment: Alignment.center,
-          child: _mengunduh  // ganti isi tombol dengan loading saat mengunduh
+          child: _mengunduh
               ? const SizedBox(
                   width: 22,
                   height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),  // indikator putar saat file sedang diunduh
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                 )
-              : const Row(  // ikon dan label tombol unduh
+              : const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.file_download_outlined, color: Colors.white, size: 22),

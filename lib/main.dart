@@ -6,53 +6,53 @@ import 'package:si_kesa/services/api_client.dart';
 import 'package:si_kesa/services/auth_service.dart';
 import 'package:si_kesa/widgets/notifikasi.dart';
 
-final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();  // kunci global navigasi antar layar
-final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();  // kunci global untuk tampilkan notifikasi
-bool _sesiBerakhirDiproses = false;  // penanda proses sesi berakhir sedang berjalan
+final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>(); // Kunci navigasi global agar bisa redirect ke Login dari luar Widget
+final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>(); // Kunci tampilkan SnackBar notifikasi secara global
+bool _sesiBerakhirDiproses = false; // Flag cegah redirect 401 berjalan berulang bersamaan
 
 /// Server membalas 401 pada request ber-token (token habis, atau siswa tidak lagi aktif):
 /// hapus token lokal lalu kembali ke layar login (KONTRAK_API.md bagian 0).
-Future<void> _sesiBerakhir() async {  // tangani sesi berakhir akibat respons 401
-  if (_sesiBerakhirDiproses) return; // beberapa request bisa gagal bersamaan
-  _sesiBerakhirDiproses = true;  // kunci agar tidak diproses ganda
-  try {  // jalankan pembersihan sesi dan pindah ke login
-    await AuthService.keluar();  // hapus token dan data sesi lokal
-    _navigatorKey.currentState?.pushAndRemoveUntil(  // pindah ke login dan hapus semua riwayat layar
-      MaterialPageRoute(builder: (_) => const LoginScreen()),  // buat rute menuju halaman login
-      (route) => false,  // hapus seluruh rute sebelumnya
+Future<void> _sesiBerakhir() async { // Callback global otomatis saat API membalas 401 Unauthorized
+  if (_sesiBerakhirDiproses) return; // Abaikan jika proses logout 401 sedang berjalan
+  _sesiBerakhirDiproses = true;
+  try {
+    await AuthService.keluar(); // 1. Hapus token JWT dari FlutterSecureStorage
+    _navigatorKey.currentState?.pushAndRemoveUntil( // 2. Bersihkan seluruh riwayat layar & lempar ke LoginScreen
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
     );
-    final messenger = _messengerKey.currentState;  // ambil pengelola notifikasi aktif
-    if (messenger != null) {  // pastikan messenger tersedia sebelum tampilkan pesan
-      tampilkanNotifikasiDi(  // tampilkan peringatan sesi berakhir
+    final messenger = _messengerKey.currentState; // 3. Tampilkan pesan peringatan di bawah layar
+    if (messenger != null) {
+      tampilkanNotifikasiDi(
         messenger,
         'Sesi berakhir. Silakan masuk lagi.',
         jenis: JenisNotifikasi.peringatan,
       );
     }
-  } finally {  // buka kembali kunci proses sesi berakhir
-    _sesiBerakhirDiproses = false;  // izinkan penanganan sesi berakhir berikutnya
+  } finally {
+    _sesiBerakhirDiproses = false;
   }
 }
 
-void main() {  // titik masuk utama aplikasi Flutter
-  WidgetsFlutterBinding.ensureInitialized();  // pastikan binding Flutter siap sebelum inisialisasi
-  ApiClient.instance.tokenProvider = AuthService.token;  // pasang penyedia token untuk setiap request API
-  ApiClient.instance.onUnauthorized = _sesiBerakhir;  // pasang callback saat server membalas 401
-  runApp(const SiKesaApp());  // jalankan widget akar aplikasi
+void main() { // Pintu masuk pertama aplikasi Flutter saat dijalankan
+  WidgetsFlutterBinding.ensureInitialized(); // Wajib sebelum mengakses storage/plugin native
+  ApiClient.instance.tokenProvider = AuthService.token; // Hubungkan ApiClient agar otomatis mengambil token JWT aktif
+  ApiClient.instance.onUnauthorized = _sesiBerakhir; // Hubungkan handler otomatis jika server balas 401
+  runApp(const SiKesaApp()); // Jalankan root widget aplikasi
 }
 
-class SiKesaApp extends StatelessWidget {  // widget akar aplikasi SI-KESA
-  const SiKesaApp({super.key});  // konstruktor konstan widget utama
+class SiKesaApp extends StatelessWidget { // Widget utama aplikasi SI-KESA
+  const SiKesaApp({super.key});
 
   @override
-  Widget build(BuildContext context) {  // bangun struktur utama aplikasi Material
-    return MaterialApp(  // konfigurasi aplikasi MaterialApp global
-      title: 'SI-KESA',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      navigatorKey: _navigatorKey,
-      scaffoldMessengerKey: _messengerKey,
-      home: const SplashScreen(),  // layar pertama saat aplikasi dibuka
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'SI-KESA', // Nama aplikasi
+      debugShowCheckedModeBanner: false, // Sembunyikan pita merah "DEBUG" di pojok kanan atas
+      theme: AppTheme.light, // Pakai tema & palet warna dari config/theme_config.dart
+      navigatorKey: _navigatorKey, // Pasang kunci navigator global
+      scaffoldMessengerKey: _messengerKey, // Pasang kunci notifikasi global
+      home: const SplashScreen(), // Layar pertama: cek sesi token lalu arahkan ke Login / Guru / Wali
     );
   }
 }

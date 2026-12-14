@@ -1,19 +1,70 @@
 /// Status satu jadwal pada satu tanggal (dihitung di aplikasi, bukan dari server).
-enum StatusJadwal { selesai, berlangsung, menunggu, akanDatang }  // status waktu pelaksanaan satu sesi jadwal
+enum StatusJadwal { selesai, berlangsung, menunggu, akanDatang }
 
-/// Satu baris jadwal pelajaran (GET /api/guru/jadwal). Jadwal milik kelas, bukan milik guru pengampu.
-class JadwalModel {  // model satu entri jadwal pelajaran kelas
-  final int id;  // ID unik jadwal pelajaran
-  final int idMapel;  // ID mata pelajaran terkait
+/// Master slot jam pelajaran (JP 1..terakhir + istirahat) yang dikelola Admin.
+class SlotJamModel {
+  final int id;
+  final int urutan;
+  final String namaSlot;
+  final String jenis; // pelajaran | istirahat
+  final String jamMulai; // "07:00"
+  final String jamSelesai; // "07:35"
+
+  const SlotJamModel({
+    required this.id,
+    required this.urutan,
+    required this.namaSlot,
+    required this.jenis,
+    required this.jamMulai,
+    required this.jamSelesai,
+  });
+
+  bool get isIstirahat => jenis == 'istirahat';
+  String get rentangJam => '$jamMulai - $jamSelesai';
+
+  factory SlotJamModel.fromJson(Map<String, dynamic> j) => SlotJamModel(
+        id: _angka(j['id_slot']),
+        urutan: _angka(j['urutan']),
+        namaSlot: '${j['nama_slot'] ?? ''}',
+        jenis: '${j['jenis'] ?? 'pelajaran'}',
+        jamMulai: _jam(j['jam_mulai']),
+        jamSelesai: _jam(j['jam_selesai']),
+      );
+
+  static int _angka(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+  static String _jam(dynamic v) {
+    final s = '$v';
+    return s.length >= 5 ? s.substring(0, 5) : s;
+  }
+}
+
+/// Satu baris jadwal pelajaran (GET /api/guru/jadwal atau /api/wali/jadwal).
+class JadwalModel {
+  final int id;
+  final int idKelas;
+  final String namaKelas;
+  final int idMapel;
+  final int? idSlot;
+  final int? urutanSlot;
+  final String? namaSlot;
+  final String jenisPengampu; // guru_kelas | guru_mapel
+  final String? namaGuru;
   final String hari; // senin .. sabtu (huruf kecil)
   final String jamMulai; // "07:00"
-  final String jamSelesai; // "08:30"
-  final String mapel;  // nama mata pelajaran
-  final String? keterangan;  // catatan tambahan jadwal bila ada
+  final String jamSelesai; // "07:35"
+  final String mapel;
+  final String? keterangan;
 
-  const JadwalModel({  // konstruktor data jadwal pelajaran
+  const JadwalModel({
     this.id = 0,
+    this.idKelas = 0,
+    this.namaKelas = '',
     this.idMapel = 0,
+    this.idSlot,
+    this.urutanSlot,
+    this.namaSlot,
+    this.jenisPengampu = 'guru_kelas',
+    this.namaGuru,
     required this.hari,
     required this.jamMulai,
     required this.jamSelesai,
@@ -21,11 +72,20 @@ class JadwalModel {  // model satu entri jadwal pelajaran kelas
     this.keterangan,
   });
 
-  factory JadwalModel.fromJson(Map<String, dynamic> j) {  // bangun model jadwal dari JSON API
-    final m = j['mapel'];  // ambil sub-objek atau nama mapel cadangan
-    return JadwalModel(  // kembalikan objek jadwal terparsing
+  bool get isGuruMapel => jenisPengampu == 'guru_mapel';
+
+  factory JadwalModel.fromJson(Map<String, dynamic> j) {
+    final m = j['mapel'];
+    return JadwalModel(
       id: _angka(j['id_jadwal'] ?? j['id']),
+      idKelas: _angka(j['id_kelas']),
+      namaKelas: '${j['nama_kelas'] ?? ''}',
       idMapel: _angka(j['id_mapel']),
+      idSlot: j['id_slot'] == null ? null : _angka(j['id_slot']),
+      urutanSlot: j['urutan_slot'] == null ? null : _angka(j['urutan_slot']),
+      namaSlot: j['nama_slot'] as String?,
+      jenisPengampu: '${j['jenis_pengampu'] ?? 'guru_kelas'}',
+      namaGuru: j['nama_guru'] as String?,
       hari: '${j['hari']}'.toLowerCase(),
       jamMulai: _jam(j['jam_mulai']),
       jamSelesai: _jam(j['jam_selesai']),
@@ -34,26 +94,61 @@ class JadwalModel {  // model satu entri jadwal pelajaran kelas
     );
   }
 
-  static int _angka(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;  // konversi nilai dinamis ke int dengan bawaan 0
+  static int _angka(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
 
-  /// "07:00:00" -> "07:00"
-  static String _jam(dynamic v) {  // potong string waktu menjadi format HH:MM
-    final s = '$v';  // ubah nilai waktu menjadi string
-    return s.length >= 5 ? s.substring(0, 5) : s;  // ambil lima karakter pertama jika panjangnya cukup
+  static String _jam(dynamic v) {
+    final s = '$v';
+    return s.length >= 5 ? s.substring(0, 5) : s;
   }
 
-  String get rentangJam => '$jamMulai - $jamSelesai';  // gabungkan jam mulai dan jam selesai untuk tampilan
+  String get rentangJam => '$jamMulai - $jamSelesai';
 
   /// Status jadwal ini pada [tanggal], dilihat dari waktu [sekarang].
-  StatusJadwal statusPada(DateTime tanggal, DateTime sekarang) {  // hitung status jadwal terhadap tanggal dan jam saat ini
-    final hariIni = DateTime(sekarang.year, sekarang.month, sekarang.day);  // normalisasi waktu sekarang ke tanggal saja
-    final t = DateTime(tanggal.year, tanggal.month, tanggal.day);  // normalisasi tanggal jadwal ke tanggal saja
-    if (t.isBefore(hariIni)) return StatusJadwal.selesai;  // jadwal di hari lampau otomatis selesai
-    if (t.isAfter(hariIni)) return StatusJadwal.akanDatang;  // jadwal di hari mendatang berstatus akan datang
-    String dua(int n) => n.toString().padLeft(2, '0');  // format angka jam/menit menjadi dua digit
-    final jam = '${dua(sekarang.hour)}:${dua(sekarang.minute)}';  // susun jam sekarang dalam format HH:MM
-    if (jam.compareTo(jamSelesai) >= 0) return StatusJadwal.selesai;  // sudah melewati jam selesai
-    if (jam.compareTo(jamMulai) >= 0) return StatusJadwal.berlangsung;  // berada di antara jam mulai dan selesai
-    return StatusJadwal.menunggu;  // hari ini tetapi belum memasuki jam mulai
+  StatusJadwal statusPada(DateTime tanggal, DateTime sekarang) {
+    final hariIni = DateTime(sekarang.year, sekarang.month, sekarang.day);
+    final t = DateTime(tanggal.year, tanggal.month, tanggal.day);
+    if (t.isBefore(hariIni)) return StatusJadwal.selesai;
+    if (t.isAfter(hariIni)) return StatusJadwal.akanDatang;
+    String dua(int n) => n.toString().padLeft(2, '0');
+    final jam = '${dua(sekarang.hour)}:${dua(sekarang.minute)}';
+    if (jam.compareTo(jamSelesai) >= 0) return StatusJadwal.selesai;
+    if (jam.compareTo(jamMulai) >= 0) return StatusJadwal.berlangsung;
+    return StatusJadwal.menunggu;
+  }
+}
+
+/// Paket hasil jadwal lengkap beserta daftar slot JP & istirahat.
+class JadwalResult {
+  final List<JadwalModel> items;
+  final List<SlotJamModel> slots;
+  final String? namaKelas;
+  final String? semester;
+  final String? semesterAktif;
+
+  const JadwalResult({
+    required this.items,
+    required this.slots,
+    this.namaKelas,
+    this.semester,
+    this.semesterAktif,
+  });
+
+  factory JadwalResult.fromJson(dynamic d) {
+    if (d is List) {
+      return JadwalResult(
+        items: d.map((e) => JadwalModel.fromJson(e as Map<String, dynamic>)).toList(),
+        slots: const [],
+      );
+    }
+    final map = d as Map<String, dynamic>;
+    final rawItems = (map['items'] as List?) ?? const [];
+    final rawSlots = (map['slots'] as List?) ?? const [];
+    return JadwalResult(
+      items: rawItems.map((e) => JadwalModel.fromJson(e as Map<String, dynamic>)).toList(),
+      slots: rawSlots.map((e) => SlotJamModel.fromJson(e as Map<String, dynamic>)).toList(),
+      namaKelas: map['nama_kelas'] as String?,
+      semester: map['semester'] as String?,
+      semesterAktif: map['semester_aktif'] as String?,
+    );
   }
 }

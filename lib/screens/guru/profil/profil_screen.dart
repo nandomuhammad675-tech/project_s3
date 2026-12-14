@@ -15,107 +15,107 @@ import 'package:si_kesa/widgets/layar_berheader.dart';
 
 /// Profil Akun Guru. Data dari GET /api/guru/me (hanya dibaca; perubahan data guru lewat Admin).
 /// Yang bisa dilakukan Guru di sini: mengganti kata sandi dan keluar akun.
-class ProfilGuruScreen extends StatefulWidget {  // halaman profil akun guru
-  final bool showBack;  // penanda apakah tombol kembali ditampilkan
-  const ProfilGuruScreen({super.key, this.showBack = true});  // konstruktor layar profil guru
+class ProfilGuruScreen extends StatefulWidget {
+  final bool showBack;
+  const ProfilGuruScreen({super.key, this.showBack = true});
 
   @override
-  State<ProfilGuruScreen> createState() => _ProfilGuruScreenState();  // buat state layar profil guru
+  State<ProfilGuruScreen> createState() => _ProfilGuruScreenState();
 }
 
-class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola state halaman profil guru
-  late Future<GuruModel> _profil = GuruService.me();  // permintaan data profil guru dari API
+class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
+  late Future<GuruModel> _profil = GuruService.me();
   
 
-  void _muatUlang() => setState(() => _profil = GuruService.me());  // muat ulang data profil dari server
+  void _muatUlang() => setState(() => _profil = GuruService.me());
 
-  Future<void> _keluar() async {  // proses keluar akun dengan konfirmasi
-    final yakin = await tampilkanDialogKeluar(context);  // tampilkan dialog konfirmasi keluar akun
-    if (yakin != true) return;  // batal keluar jika pengguna menolak
+  Future<void> _keluar() async {
+    final yakin = await tampilkanDialogKeluar(context);
+    if (yakin != true) return;
 
     await AuthService.keluar(); // hapus token tersimpan
-    if (!mounted) return;  // batal navigasi jika layar sudah ditutup
-      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(  // pindah ke login dan hapus semua riwayat rute
-      MaterialPageRoute(builder: (_) => const LoginScreen()),  // rute menuju layar login
+    if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
     );
   }
 
-  Future<void> _gantiSandi() async {  // buka layar ganti kata sandi
-    final berhasil = await Navigator.of(context).push<bool>(  // tunggu hasil dari layar ganti password
-      MaterialPageRoute(builder: (_) => const GantiPasswordScreen()),  // rute menuju layar ganti kata sandi
+  Future<void> _gantiSandi() async {
+    final berhasil = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const GantiPasswordScreen()),
     );
-    if (berhasil == true && mounted) {  // tampilkan notifikasi jika ganti sandi sukses
-      tampilkanNotifikasi(context, 'Kata sandi berhasil diganti.', jenis: JenisNotifikasi.berhasil);  // beri tahu pengguna kata sandi telah diubah
+    if (berhasil == true && mounted) {
+      tampilkanNotifikasi(context, 'Kata sandi berhasil diganti.', jenis: JenisNotifikasi.berhasil);
     }
   }
 
   /// NIP 18 digit ditampilkan per bagian: 19850312 201001 2 015. Selain itu apa adanya.
-  String _formatNip(String nip) {  // format NIP 18 digit agar mudah dibaca
-    final n = nip.replaceAll(RegExp(r'\s'), '');  // hapus semua spasi dari string NIP
-    if (n.length != 18) return nip;  // kembalikan apa adanya jika panjang bukan 18
-    return '${n.substring(0, 8)} ${n.substring(8, 14)} ${n.substring(14, 15)} ${n.substring(15)}';  // pecah NIP menjadi empat kelompok digit
+  String _formatNip(String nip) {
+    final n = nip.replaceAll(RegExp(r'\s'), '');
+    if (n.length != 18) return nip;
+    return '${n.substring(0, 8)} ${n.substring(8, 14)} ${n.substring(14, 15)} ${n.substring(15)}';
   }
 
-  String _isi(String v) => v.isEmpty ? '-' : v;  // tampilkan tanda strip jika nilai kosong
+  String _isi(String v) => v.isEmpty ? '-' : v;
 
     @override
-  Widget build(BuildContext context) {  // bangun tampilan layar profil guru
-    return Scaffold(  // kerangka utama layar profil akun
-      body: LayarBerheader(  // tata letak standar dengan header aplikasi
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: LayarBerheader(
         title: 'Profil Akun',
         showBack: widget.showBack,
-        builder: (tinggiHeader) => FutureBuilder<GuruModel>(  // bangun UI sesuai status permintaan profil
+        builder: (tinggiHeader) => FutureBuilder<GuruModel>(
           future: _profil,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {  // tampilkan indikator saat data masih dimuat
+            if (snap.connectionState != ConnectionState.done) {
               return Padding(
                 padding: EdgeInsets.only(top: tinggiHeader),
-                child: const LoadingIndicator(),  // komponen animasi sedang memuat
+                child: const LoadingIndicator(),
               );
             }
-            if (snap.hasError) {  // tampilkan pesan galat dan tombol keluar
+            if (snap.hasError) {
               // Saat data gagal dimuat, tombol keluar tetap tersedia di bawah pesan galat.
               return Padding(
                 padding: EdgeInsets.only(top: tinggiHeader),
                 child: Column(
                   children: [
                     Expanded(
-                      child: ErrorState(  // tampilan galat dengan opsi muat ulang
+                      child: ErrorState(
                         message: pesanDariError(snap.error!),
                         onRetry: _muatUlang,
                       ),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-                      child: _tombolKeluar(),  // tombol keluar tetap bisa dipakai saat error
+                      child: _tombolKeluar(),
                     ),
                   ],
                 ),
               );
             }
-            final g = snap.data!;  // ambil objek data profil guru
-            return RefreshIndicator(  // fitur tarik ke bawah untuk menyegarkan profil
+            final g = snap.data!;
+            return RefreshIndicator(
               color: AppColors.primary,
               edgeOffset: tinggiHeader,
-              onRefresh: () async {  // jalankan pemuatan ulang saat layar ditarik
-                _muatUlang();  // pemicu permintaan ulang data profil
-                try {  // tunggu permintaan selesai sebelum refresh berhenti
-                  await _profil;  // pastikan future selesai diproses
-                } catch (_) {  // abaikan error karena sudah ditangani FutureBuilder
+              onRefresh: () async {
+                _muatUlang();
+                try {
+                  await _profil;
+                } catch (_) {
                   // Kegagalan tampil lewat ErrorState.
                 }
               },
-              child: SingleChildScrollView(  // area konten profil yang dapat digulir
+              child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(24, tinggiHeader + 20, 24, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(child: _avatar(g.fotoProfil)),  // foto profil guru di tengah atas
+                    Center(child: _avatar(g.fotoProfil)),
                     const SizedBox(height: 12),
                     Center(
-                      child: Text(  // nama lengkap guru di bawah avatar
+                      child: Text(
                         g.nama,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
@@ -125,23 +125,35 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
                         ),
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 24),
+                    _label('Jabatan'),
+                    _kolom(_isi(g.jabatan.isNotEmpty
+                        ? g.jabatan
+                        : (g.isGuruMapel
+                            ? 'Guru Mapel'
+                            : (g.isWaliKelas ? 'Guru Kelas' : g.tipeGuru)))),
+                    if (g.isGuruMapel && g.namaMapel != null && g.namaMapel!.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _label('Mata Pelajaran Diampu'),
+                      _kolom(g.namaMapel!),
+                    ],
+                    const SizedBox(height: 14),
                     _label('Username'),
-                    _kolom(_isi(g.username)),  // tampilkan username akun guru
+                    _kolom(_isi(g.username)),
                     const SizedBox(height: 14),
                     _label('NIP'),
-                    _kolom(_isi(_formatNip(g.nip))),  // tampilkan NIP yang sudah diformat
+                    _kolom(_isi(_formatNip(g.nip))),
                     const SizedBox(height: 14),
                     _label('Email'),
-                    _kolom(_isi(g.email)),  // tampilkan email akun guru
+                    _kolom(_isi(g.email)),
                     const SizedBox(height: 14),
                     _label('No.Telp'),
-                    _kolom(_isi(g.noTelepon)),  // tampilkan nomor telepon guru
+                    _kolom(_isi(g.noTelepon)),
                     const SizedBox(height: 14),
                     _label('Kata Sandi'),
-                    _kolom(  // kolom kata sandi yang bisa diketuk untuk ubah
+                    _kolom(
                       '**********',
-                      onTap: _gantiSandi,  // buka layar ubah kata sandi saat diketuk
+                      onTap: _gantiSandi,
                       akhir: const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 10),
                         child: Row(
@@ -162,7 +174,7 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
                       ),
                     ),
                     const SizedBox(height: 32),
-                    _tombolKeluar(),  // tombol aksi keluar dari akun
+                    _tombolKeluar(),
                                         const SizedBox(height: 20),
                   ],
                 ),
@@ -174,12 +186,12 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
     );
   }
 
-  Widget _tombolKeluar() {  // bangun tombol merah untuk keluar akun
+  Widget _tombolKeluar() {
     return SizedBox(
       width: double.infinity,
       height: 48,
-      child: ElevatedButton.icon(  // tombol aksi keluar dengan ikon logout
-        onPressed: _keluar,  // jalankan alur konfirmasi dan logout
+      child: ElevatedButton.icon(
+        onPressed: _keluar,
         icon: const Icon(Icons.logout, size: 20),
         label: const Text(
           'Keluar Akun',
@@ -195,8 +207,8 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
     );
   }
 
-  Widget _avatar(String? foto) {  // bangun tampilan foto profil atau ikon bawaan
-    final bawaan = Container(  // avatar lingkaran hijau saat foto tidak tersedia
+  Widget _avatar(String? foto) {
+    final bawaan = Container(
       width: 74,
       height: 74,
       alignment: Alignment.center,
@@ -204,16 +216,16 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
       child: const Icon(Icons.person_outline, size: 48, color: Colors.white),
     );
 
-    return Container(  // bingkai lingkaran abu-abu di luar avatar
+    return Container(
       width: 96,
       height: 96,
       alignment: Alignment.center,
       decoration: const BoxDecoration(color: Color(0xFFDADADA), shape: BoxShape.circle),
-      child: foto == null  // cek apakah URL foto profil tersedia
-          ? bawaan  // pakai ikon bawaan jika foto kosong
-          : ClipOval(  // potong gambar foto menjadi bentuk lingkaran
-              child: Image.network(  // muat foto profil dari server
-                '${ApiConfig.baseUrl}/$foto',
+      child: foto == null
+          ? bawaan
+          : ClipOval(
+              child: Image.network(
+                '${ApiConfig.siteUrl}/$foto',
                 width: 96,
                 height: 96,
                 fit: BoxFit.cover,
@@ -224,7 +236,7 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
     );
   }
 
-  Widget _label(String text) {  // bangun teks label di atas kolom info
+  Widget _label(String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6, left: 4),
       child: Text(
@@ -238,14 +250,14 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
     );
   }
 
-  Widget _kolom(String isi, {Widget? akhir, VoidCallback? onTap}) {  // bangun kotak tampilan satu baris data profil
-    return Material(  // permukaan material agar efek sentuh terlihat
+  Widget _kolom(String isi, {Widget? akhir, VoidCallback? onTap}) {
+    return Material(
       color: AppColors.white,
       borderRadius: BorderRadius.circular(8),
-      child: InkWell(  // area sentuh jika kolom memiliki aksi
+      child: InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
-        child: Container(  // kotak berbingkai penampung nilai data
+        child: Container(
           height: 48,
           padding: const EdgeInsets.only(left: 14, right: 4),
           alignment: Alignment.centerLeft,
@@ -262,7 +274,7 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {  // pengelola sta
                   style: const TextStyle(fontSize: 13, color: AppColors.textHint),
                 ),
               ),
-              ?akhir,  // tampilkan widget tambahan di kanan jika ada
+              ?akhir,
             ],
           ),
         ),

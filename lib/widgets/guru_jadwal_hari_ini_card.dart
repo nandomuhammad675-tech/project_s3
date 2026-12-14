@@ -8,37 +8,39 @@ import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/loading_indicator.dart';
 
-/// Kartu "Jadwal Hari Ini" di Beranda Guru. Punya tiga keadaan: memuat, kosong, gagal (Coba Lagi).
+/// Kartu "Jadwal Hari Ini" di Beranda Guru (mendukung Wali Kelas maupun Guru Mapel lintas kelas).
 /// Buat ulang dengan Key baru untuk menyegarkan (tarik layar ke bawah).
-class GuruJadwalHariIniCard extends StatefulWidget {  // kartu ringkasan jadwal mengajar hari ini
+class GuruJadwalHariIniCard extends StatefulWidget {
   final String semester; // ganjil | genap
-  final String namaKelas;  // nama kelas yang diampu guru
-  final VoidCallback onLihatSemua;  // aksi saat menekan tombol lihat semua jadwal
-  final VoidCallback? onTapJudul; // <-- BARU: ketuk icon + judul kartu
+  final String namaKelas;
+  final bool isGuruMapel;
+  final VoidCallback onLihatSemua;
+  final VoidCallback? onTapJudul;
 
-  const GuruJadwalHariIniCard({  // konstruktor kartu jadwal hari ini
+  const GuruJadwalHariIniCard({
     super.key,
     required this.semester,
-    required this.namaKelas,
+    this.namaKelas = '',
+    this.isGuruMapel = false,
     required this.onLihatSemua,
-    this.onTapJudul, // <-- BARU
+    this.onTapJudul,
   });
 
   @override
-  State<GuruJadwalHariIniCard> createState() => _GuruJadwalHariIniCardState();  // buat state pengelola data jadwal hari ini
+  State<GuruJadwalHariIniCard> createState() => _GuruJadwalHariIniCardState();
 }
 
-class _GuruJadwalHariIniCardState extends State<GuruJadwalHariIniCard> {  // state pemuat daftar jadwal pelajaran hari ini
-  static const _batasTampil = 5;  // batas maksimal mata pelajaran yang ditampilkan
+class _GuruJadwalHariIniCardState extends State<GuruJadwalHariIniCard> {
+  static const _batasTampil = 6;
 
-  final DateTime _sekarang = DateTime.now();  // simpan tanggal hari ini untuk judul kartu
-  late Future<List<JadwalModel>> _jadwal = JadwalService.hariIni(semester: widget.semester);  // muat jadwal hari ini dari API sesuai semester
+  final DateTime _sekarang = DateTime.now();
+  late Future<List<JadwalModel>> _jadwal = JadwalService.hariIni(semester: widget.semester);
 
-  void _muatUlang() => setState(() => _jadwal = JadwalService.hariIni(semester: widget.semester));  // panggil ulang API jadwal dan perbarui tampilan
+  void _muatUlang() => setState(() => _jadwal = JadwalService.hariIni(semester: widget.semester));
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan kartu jadwal hari ini
-    return Container(  // wadah kartu berlatar krem dengan bayangan
+  Widget build(BuildContext context) {
+    return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.cardBeige,
@@ -48,58 +50,58 @@ class _GuruJadwalHariIniCardState extends State<GuruJadwalHariIniCard> {  // sta
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(  // baris judul kartu dan tautan lihat semua
-              children: [
-                Expanded(
-                  child: InkWell(  // area ketuk ikon dan judul kartu jadwal
-                    onTap: widget.onTapJudul ?? widget.onLihatSemua,  // jalankan aksi judul atau alihkan ke lihat semua
-                    borderRadius: BorderRadius.circular(6),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        children: [
-                          Container(  // kotak ikon kalender berlatar hijau
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              color: AppColors.headerGreen,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Icon(Icons.event_note, color: Colors.white, size: 18),
-                          ),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(  // teks judul kartu jadwal hari ini
-                              'Jadwal Hari Ini',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textDark,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                InkWell(  // tombol teks untuk buka semua jadwal
-                  onTap: widget.onLihatSemua,  // panggil callback menuju layar jadwal lengkap
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: widget.onTapJudul ?? widget.onLihatSemua,
                   borderRadius: BorderRadius.circular(6),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 14),
-                    child: Text(
-                      'Lihat Semua',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textDark,
-                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: AppColors.headerGreen,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Icon(Icons.event_note, color: Colors.white, size: 18),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            widget.isGuruMapel ? 'Jadwal Mengajar Hari Ini' : 'Jadwal Hari Ini',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
-          Container(  // panel putih berisi tanggal dan daftar jadwal
+              ),
+              InkWell(
+                onTap: widget.onLihatSemua,
+                borderRadius: BorderRadius.circular(6),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+                  child: Text(
+                    'Lihat Semua',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -108,65 +110,71 @@ class _GuruJadwalHariIniCardState extends State<GuruJadwalHariIniCard> {  // sta
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FittedBox(  // perkecil teks tanggal otomatis jika layar sempit
+                FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    DateFormatter.lengkap(_sekarang),  // format tanggal hari ini secara lengkap
+                    DateFormatter.lengkap(_sekarang),
                     maxLines: 1,
                     style: const TextStyle(
-                      fontSize: 22,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textDark,
                     ),
                   ),
                 ),
-                FutureBuilder<List<JadwalModel>>(  // tampilkan konten sesuai status pemuatan API
+                FutureBuilder<List<JadwalModel>>(
                   future: _jadwal,
                   builder: (context, snap) {
-                    if (snap.connectionState != ConnectionState.done) {  // tampilkan loading selama permintaan belum selesai
-                      return const SizedBox(height: 120, child: LoadingIndicator());  // indikator muat di dalam kotak putih
+                    if (snap.connectionState != ConnectionState.done) {
+                      return const SizedBox(height: 120, child: LoadingIndicator());
                     }
-                    if (snap.hasError) {  // tampilkan pesan galat jika gagal ambil data
-                      return ErrorState(message: pesanDariError(snap.error!), onRetry: _muatUlang);  // tampilan galat dengan tombol coba lagi
+                    if (snap.hasError) {
+                      return ErrorState(message: pesanDariError(snap.error!), onRetry: _muatUlang);
                     }
-                    final data = snap.data!;  // ambil daftar jadwal hasil respons API
-                    if (data.isEmpty) {  // tangani kondisi tidak ada jadwal hari ini
-                      return EmptyState(  // tampilkan pesan libur Minggu atau jadwal kosong
+                    final data = snap.data!;
+                    if (data.isEmpty) {
+                      return EmptyState(
                         icon: Icons.event_busy,
                         message: _sekarang.weekday == DateTime.sunday
                             ? 'Hari Minggu libur.'
                             : 'Tidak ada jadwal pelajaran hari ini.',
                       );
                     }
-                    final tampil = data.take(_batasTampil).toList();  // batasi jumlah jadwal yang dirender di kartu
-                    return Column(  // susun jumlah mapel dan daftar baris jadwal
+                    final tampil = data.take(_batasTampil).toList();
+                    return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(  // tampilkan total mata pelajaran hari ini
-                          '${data.length} Mata Pelajaran',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textDark),
+                        Text(
+                          widget.isGuruMapel
+                              ? '${data.length} Jam Mengajar'
+                              : '${data.length} Jam Pelajaran',
+                          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                         ),
                         const SizedBox(height: 10),
-                        Container(  // bingkai daftar baris jadwal dengan garis tepi
+                        Container(
                           decoration: BoxDecoration(
                             border: Border.all(color: AppColors.border),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Column(
                             children: [
-                              for (var i = 0; i < tampil.length; i++) ...[  // iterasi setiap jadwal yang ditampilkan
-                                if (i > 0) const Divider(height: 1, color: AppColors.border),  // beri garis pemisah antar baris jadwal
-                                _BarisJadwal(jadwal: tampil[i], namaKelas: widget.namaKelas),  // tampilkan detail satu baris mata pelajaran
+                              for (var i = 0; i < tampil.length; i++) ...[
+                                if (i > 0) const Divider(height: 1, color: AppColors.border),
+                                _BarisJadwal(
+                                  jadwal: tampil[i],
+                                  namaKelas: widget.namaKelas,
+                                  isGuruMapel: widget.isGuruMapel,
+                                ),
                               ],
                             ],
                           ),
                         ),
-                        if (data.length > _batasTampil)  // tampilkan info sisa mapel jika melebihi batas
+                        if (data.length > _batasTampil)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
-                            child: Text(  // label jumlah pelajaran tambahan lainnya
-                              '+${data.length - _batasTampil} pelajaran lainnya',
+                            child: Text(
+                              '+${data.length - _batasTampil} jadwal lainnya',
                               style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                             ),
                           ),
@@ -183,53 +191,98 @@ class _GuruJadwalHariIniCardState extends State<GuruJadwalHariIniCard> {  // sta
   }
 }
 
-class _BarisJadwal extends StatelessWidget {  // widget satu baris rincian jam dan mapel
-  final JadwalModel jadwal;  // data model jadwal mata pelajaran
-  final String namaKelas;  // nama kelas tujuan pengajaran
+class _BarisJadwal extends StatelessWidget {
+  final JadwalModel jadwal;
+  final String namaKelas;
+  final bool isGuruMapel;
 
-  const _BarisJadwal({required this.jadwal, required this.namaKelas});  // konstruktor baris jadwal
+  const _BarisJadwal({
+    required this.jadwal,
+    required this.namaKelas,
+    required this.isGuruMapel,
+  });
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan baris jam, pembatas, dan mapel
+  Widget build(BuildContext context) {
+    final kls = jadwal.namaKelas.isNotEmpty ? jadwal.namaKelas : namaKelas;
+    final labelSlot = (jadwal.namaSlot != null && jadwal.namaSlot!.isNotEmpty) ? jadwal.namaSlot! : null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      child: IntrinsicHeight(  // samakan tinggi pembatas vertikal dengan konten baris
-        child: Row(  // susun waktu di kiri dan mapel di kanan
+      child: IntrinsicHeight(
+        child: Row(
           children: [
-            const Icon(Icons.access_time_filled, size: 22, color: AppColors.textDark),  // ikon jam penanda waktu pelajaran
-            const SizedBox(width: 6),
-            Text(  // tampilkan rentang jam pelajaran
-              jadwal.rentangJam,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textDark,
+            SizedBox(
+              width: 82,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (labelSlot != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: AppColors.headerGreen.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        labelSlot,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.headerGreen,
+                        ),
+                      ),
+                    ),
+                  Text(
+                    jadwal.rentangJam,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const VerticalDivider(width: 20, thickness: 1, color: AppColors.border),  // garis vertikal pemisah jam dan info mapel
+            const VerticalDivider(width: 16, thickness: 1, color: AppColors.border),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(  // tampilkan nama mata pelajaran
-                    jadwal.mapel,
+                  Text(
+                    isGuruMapel ? 'Kelas $kls' : jadwal.mapel,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.textDark,
                     ),
                   ),
-                  Text(  // tampilkan keterangan nama kelas
-                    'Kelas $namaKelas',
+                  Text(
+                    isGuruMapel ? jadwal.mapel : (kls.isNotEmpty ? 'Kelas $kls' : ''),
                     style: const TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textDark,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
                     ),
                   ),
+                  if (!isGuruMapel && jadwal.isGuruMapel)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        jadwal.namaGuru != null && jadwal.namaGuru!.isNotEmpty
+                            ? 'Guru Mapel: ${jadwal.namaGuru}'
+                            : 'Diampu Guru Mapel',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.accentBlue,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
