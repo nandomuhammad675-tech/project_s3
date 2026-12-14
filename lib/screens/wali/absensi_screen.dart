@@ -3,227 +3,358 @@ import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/models/absensi_model.dart';
 import 'package:si_kesa/models/siswa_model.dart';
 import 'package:si_kesa/services/api_client.dart';
+import 'package:si_kesa/services/locale_service.dart';
 import 'package:si_kesa/services/wali_service.dart';
 import 'package:si_kesa/utils/date_formatter.dart';
+import 'package:si_kesa/widgets/app_dropdown.dart';
+import 'package:si_kesa/widgets/app_header.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/loading_indicator.dart';
 import 'package:si_kesa/widgets/semester_toggle.dart';
-import 'package:si_kesa/widgets/app_header.dart';
 import 'package:si_kesa/widgets/sub_page_header.dart';
 
-class AbsensiSiswaScreen extends StatefulWidget {  // halaman riwayat absensi siswa untuk wali
-  final bool showBack;  // penanda apakah tombol kembali ditampilkan
-  final VoidCallback? onBack;  // aksi khusus saat tombol kembali ditekan
-  const AbsensiSiswaScreen({super.key, this.showBack = true, this.onBack});  // konstruktor halaman riwayat absensi
+/// Halaman Riwayat Absensi Siswa yang diperindah dengan warna harmonis SI-KESA,
+/// persentase kehadiran, dropdown bulan interaktif, dan tarik-untuk-muat-ulang (Poin #27 & #28).
+class AbsensiSiswaScreen extends StatefulWidget {
+  final bool showBack;
+  final VoidCallback? onBack;
+  const AbsensiSiswaScreen({super.key, this.showBack = true, this.onBack});
 
   @override
-  State<AbsensiSiswaScreen> createState() => _AbsensiSiswaScreenState();  // buat instance state layar absensi
+  State<AbsensiSiswaScreen> createState() => _AbsensiSiswaScreenState();
 }
 
-class _AbsensiSiswaScreenState extends State<AbsensiSiswaScreen> {  // pengelola state halaman riwayat absensi
-  late Future<_Data> _future = _muat();  // proses pemuatan awal profil dan absensi
-  DateTime? _bulanDipilih;  // bulan yang sedang dipilih pada filter
-  String? _semester; // null = ikut semester berjalan
+class _AbsensiSiswaScreenState extends State<AbsensiSiswaScreen> {
+  late Future<_Data> _future = _muat();
+  DateTime? _bulanDipilih;
+  String? _semester;
 
-  Future<_Data> _muat() async {  // ambil profil anak dan daftar absensi dari API
-    final profil = await WaliService.profil();  // muat data profil siswa
-    final absensi = await WaliService.absensi();  // muat seluruh riwayat absensi
-    return _Data(profil, absensi.items, absensi.tahunAjaran, absensi.semesterAktif);  // gabung hasil ke objek data layar
+  Future<_Data> _muat({bool refresh = false}) async {
+    final profil = await WaliService.profil(refresh: refresh);
+    final absensi = await WaliService.absensi();
+    return _Data(profil, absensi.items, absensi.tahunAjaran, absensi.semesterAktif);
   }
 
-  void _muatUlang() {  // reset filter dan muat ulang data dari server
-    setState(() {  // perbarui state untuk memicu muat ulang
-      _bulanDipilih = null;  // kosongkan pilihan bulan agar otomatis terbaru
-      _semester = null;  // kembalikan ke semester aktif server
-      _future = _muat();  // jalankan ulang permintaan data
+  Future<void> _segarkan() async {
+    final f = _muat(refresh: true);
+    setState(() => _future = f);
+    try {
+      await f;
+    } catch (_) {}
+  }
+
+  void _muatUlang() {
+    setState(() {
+      _bulanDipilih = null;
+      _semester = null;
+      _future = _muat(refresh: true);
     });
   }
 
-  // Bulan yang punya data, urut dari lama ke baru
-  static List<DateTime> _daftarBulan(List<AbsensiModel> items) {  // kumpulkan daftar bulan unik yang memiliki data
-    final set = <DateTime>{  // himpunan bulan unik tanpa duplikat
-      for (final a in items) DateTime(a.tanggal.year, a.tanggal.month),  // ambil tahun dan bulan tiap catatan
+  static List<DateTime> _daftarBulan(List<AbsensiModel> items) {
+    final set = <DateTime>{
+      for (final a in items) DateTime(a.tanggal.year, a.tanggal.month),
     };
-    return set.toList()..sort();  // ubah ke list dan urutkan kronologis
+    return set.toList()..sort();
   }
 
-  List<AbsensiModel> _bulanIni(List<AbsensiModel> items) {  // saring catatan absensi sesuai bulan terpilih
-    final b = _bulanDipilih;  // simpan acuan bulan terpilih
-    if (b == null) return const [];  // kembalikan kosong jika belum ada bulan
-    final list = items  // mulai saring data per bulan
-        .where((a) => a.tanggal.year == b.year && a.tanggal.month == b.month)  // cocokkan tahun dan bulan tanggal
-        .toList();  // ubah hasil filter menjadi list
-    list.sort((x, y) => y.tanggal.compareTo(x.tanggal)); // terbaru di atas
-    return list;  // kembalikan daftar absensi terurut
+  List<AbsensiModel> _bulanIni(List<AbsensiModel> items) {
+    final b = _bulanDipilih;
+    if (b == null) return const [];
+    final list = items
+        .where((a) => a.tanggal.year == b.year && a.tanggal.month == b.month)
+        .toList();
+    list.sort((x, y) => y.tanggal.compareTo(x.tanggal));
+    return list;
   }
 
-  int _hitung(List<AbsensiModel> data, StatusKehadiran s) =>  // hitung jumlah absensi berstatus tertentu
-      data.where((a) => a.status == s).length;  // saring status cocok lalu ambil panjangnya
+  int _hitung(List<AbsensiModel> data, StatusKehadiran s) =>
+      data.where((a) => a.status == s).length;
 
-  static String _initials(String nama) {  // ambil dua huruf inisial dari nama siswa
-    final parts = nama.trim().split(RegExp(r'\s+'));  // pecah nama berdasarkan spasi
-    final first = parts.isNotEmpty && parts[0].isNotEmpty ? parts[0][0] : '';  // huruf pertama kata depan
-    final second = parts.length > 1 && parts[1].isNotEmpty ? parts[1][0] : '';  // huruf pertama kata kedua jika ada
-    return (first + second).toUpperCase();  // gabung inisial dalam huruf kapital
+  static String _initials(String nama) {
+    final parts = nama.trim().split(RegExp(r'\s+'));
+    final first = parts.isNotEmpty && parts[0].isNotEmpty ? parts[0][0] : '';
+    final second = parts.length > 1 && parts[1].isNotEmpty ? parts[1][0] : '';
+    return (first + second).toUpperCase();
   }
 
-  static String _label(StatusKehadiran s) => switch (s) {  // ubah enum status ke teks tampilan
-        StatusKehadiran.hadir => 'Hadir',
-        StatusKehadiran.sakit => 'Sakit',
-        StatusKehadiran.izin => 'Izin',
-        StatusKehadiran.alpa => 'Alpa',
+  static String _label(StatusKehadiran s) => switch (s) {
+        StatusKehadiran.hadir => AppStrings.t('Hadir'),
+        StatusKehadiran.sakit => AppStrings.t('Sakit'),
+        StatusKehadiran.izin => AppStrings.t('Izin'),
+        StatusKehadiran.alpa => AppStrings.t('Alpa'),
       };
 
-  static Color _warna(StatusKehadiran s) => switch (s) {  // tentukan warna badge per status kehadiran
-        StatusKehadiran.hadir => const Color(0xFF2E8B57),
-        StatusKehadiran.sakit => const Color(0xFF4B5A2F),
-        StatusKehadiran.izin => const Color(0xFFB8A12A),
-        StatusKehadiran.alpa => const Color(0xFFE00000),
+  static (Color warna, Color latar, IconData ikon) _gayaStatus(StatusKehadiran s) => switch (s) {
+        StatusKehadiran.hadir => (
+            AppColors.success,
+            const Color(0xFFE7F5EE),
+            Icons.check_circle_rounded,
+          ),
+        StatusKehadiran.sakit => (
+            AppColors.accentBlue,
+            const Color(0xFFE7F1FC),
+            Icons.healing_rounded,
+          ),
+        StatusKehadiran.izin => (
+            const Color(0xFFD97706),
+            const Color(0xFFFEF3E2),
+            Icons.event_note_rounded,
+          ),
+        StatusKehadiran.alpa => (
+            AppColors.accentRed,
+            const Color(0xFFFDECEC),
+            Icons.cancel_rounded,
+          ),
       };
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan utama halaman absensi
-    final tinggi = AppHeader.tinggi(context); // tinggi header gelombang
-    return Scaffold(  // kerangka utama layar
-      body: Stack(children: [  // tumpuk konten gulir di bawah header tetap
-Positioned.fill(child: FutureBuilder<_Data>(  // bangun UI sesuai status pemuatan data
+  Widget build(BuildContext context) {
+    final tinggi = AppHeader.tinggi(context);
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: FutureBuilder<_Data>(
               future: _future,
               builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {  // tampilkan indikator saat data masih dimuat
-                  return Padding(padding: EdgeInsets.only(top: tinggi), child: const LoadingIndicator());  // loading dengan jarak dari header
-                }
-                if (snap.hasError) {  // tampilkan pesan galat jika gagal muat
+                if (snap.connectionState != ConnectionState.done) {
                   return Padding(
                     padding: EdgeInsets.only(top: tinggi),
-                    child: ErrorState(message: pesanDariError(snap.error!), onRetry: _muatUlang),  // tampilan error dengan tombol coba lagi
+                    child: const LoadingIndicator(),
                   );
                 }
-                final d = snap.data!;  // ambil data profil dan absensi yang selesai dimuat
-                _semester ??= d.semesterAktif;  // setel semester awal dari semester aktif
-                final itemSemester =  // saring absensi berdasarkan semester terpilih
-                    d.items.where((a) => a.semester == _semester).toList();  // ambil hanya catatan di semester aktif
-                final bulanList = _daftarBulan(itemSemester);  // daftar bulan tersedia pada semester ini
-                if (_bulanDipilih == null || !bulanList.contains(_bulanDipilih)) {  // pilih bulan terbaru jika pilihan belum valid
-                  _bulanDipilih = bulanList.isEmpty ? null : bulanList.last;  // gunakan bulan terakhir atau null bila kosong
-                }
-                final data = _bulanIni(itemSemester);  // data absensi khusus bulan yang dipilih
-
-                return ListView(  // daftar vertikal yang bisa digulir
-                  padding: EdgeInsets.fromLTRB(20, 20 + tinggi, 20, 24),
-                  children: [
-                    _kartuSiswa(d.siswa),  // tampilkan kartu identitas siswa
-                    const SizedBox(height: 16),
-                    SemesterToggle(  // pemilih semester ganjil atau genap
-                      tahunAjaran: d.tahunAjaran,
-                      semester: _semester!,
-                      semesterAktif: d.semesterAktif,
-                      onChanged: (v) => setState(() {  // perbarui semester saat tombol diubah
-                        _semester = v;  // simpan semester pilihan baru
-                        _bulanDipilih = null; // bulan dipilih ulang per semester
-                      }),
+                if (snap.hasError) {
+                  return Padding(
+                    padding: EdgeInsets.only(top: tinggi),
+                    child: ErrorState(
+                      message: pesanDariError(snap.error!),
+                      onRetry: _muatUlang,
                     ),
-                    const SizedBox(height: 20),
-                    if (bulanList.isEmpty)  // tampilkan pesan kosong jika tidak ada data
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 32),
-                        child: Center(
-                          child: Text(
-                            'Belum ada data absensi pada semester ini.',
-                            style: TextStyle(color: AppColors.textMuted),
+                  );
+                }
+                final d = snap.data!;
+                _semester ??= d.semesterAktif;
+                final itemSemester =
+                    d.items.where((a) => a.semester == _semester).toList();
+                final bulanList = _daftarBulan(itemSemester);
+                if (_bulanDipilih == null || !bulanList.contains(_bulanDipilih)) {
+                  _bulanDipilih = bulanList.isEmpty ? null : bulanList.last;
+                }
+                final data = _bulanIni(itemSemester);
+                final hadir = _hitung(data, StatusKehadiran.hadir);
+                final sakit = _hitung(data, StatusKehadiran.sakit);
+                final izin = _hitung(data, StatusKehadiran.izin);
+                final alpa = _hitung(data, StatusKehadiran.alpa);
+                final persenHadir =
+                    data.isEmpty ? 0.0 : (hadir / data.length * 100);
+
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  edgeOffset: tinggi,
+                  onRefresh: _segarkan,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(18, 18 + tinggi, 18, 28),
+                    children: [
+                      _kartuSiswa(d.siswa),
+                      const SizedBox(height: 16),
+                      SemesterToggle(
+                        tahunAjaran: d.tahunAjaran,
+                        semester: _semester!,
+                        semesterAktif: d.semesterAktif,
+                        onChanged: (v) => setState(() {
+                          _semester = v;
+                          _bulanDipilih = null;
+                        }),
+                      ),
+                      const SizedBox(height: 18),
+                      if (bulanList.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+                          decoration: BoxDecoration(
+                            color: AppColors.toggleBg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.event_available_rounded,
+                                size: 42,
+                                color: AppColors.textMuted,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                tr(
+                                  'Belum ada data absensi pada semester ini.',
+                                  'No attendance records for this semester yet.',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 13,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        Text(
+                          tr('Pilih Bulan', 'Select Month'),
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textDark,
                           ),
                         ),
-                      )
-                    else ...[  // tampilkan filter, ringkasan, dan rincian absensi
-                      const Text(
-                        'Bulan',
-                        style: TextStyle(fontSize: 13, color: AppColors.textHint),
-                      ),
-                      const SizedBox(height: 8),
-                      _pilihBulan(bulanList),  // dropdown pemilih bulan absensi
-                      const SizedBox(height: 20),
-                      Row(  // baris tiga kotak ringkasan kehadiran
-                        children: [
-                          _kotakRingkasan(  // kotak total absensi sakit
-                            _hitung(data, StatusKehadiran.sakit),
-                            'Sakit',
-                            const Color(0xFFFBE6D8),
-                            _warna(StatusKehadiran.sakit),
-                          ),
-                          const SizedBox(width: 12),
-                          _kotakRingkasan(  // kotak total absensi izin
-                            _hitung(data, StatusKehadiran.izin),
-                            'Izin',
-                            const Color(0xFFFAEBD5),
-                            _warna(StatusKehadiran.izin),
-                          ),
-                          const SizedBox(width: 12),
-                          _kotakRingkasan(  // kotak total absensi alpa
-                            _hitung(data, StatusKehadiran.alpa),
-                            'Alpa',
-                            const Color(0xFFFDE0E0),
-                            _warna(StatusKehadiran.alpa),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Rincian Kehadiran',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.headerGreen,
+                        const SizedBox(height: 6),
+                        AppDropdown<DateTime>(
+                          value: _bulanDipilih,
+                          hint: tr('Pilih Bulan', 'Select Month'),
+                          judulSheet: tr('Pilih Bulan Absensi', 'Select Attendance Month'),
+                          prefixIcon: Icons.calendar_month_rounded,
+                          items: [
+                            for (final b in bulanList)
+                              AppDropdownItem<DateTime>(
+                                value: b,
+                                label: DateFormatter.bulanTahun(b),
+                                icon: Icons.calendar_today_rounded,
+                              ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _bulanDipilih = v);
+                          },
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      ...data.map((a) => _itemRincian(d.siswa.nama, a)),  // buat kartu untuk tiap rincian kehadiran
+                        const SizedBox(height: 16),
+                        // Kartu persentase kehadiran bulanan
+                        _kartuPersentase(persenHadir, hadir, data.length),
+                        const SizedBox(height: 12),
+                        // Empat kotak ringkasan warna harmonis (Hadir, Sakit, Izin, Alpa)
+                        Row(
+                          children: [
+                            _kotakRingkasan(hadir, StatusKehadiran.hadir),
+                            const SizedBox(width: 8),
+                            _kotakRingkasan(sakit, StatusKehadiran.sakit),
+                            const SizedBox(width: 8),
+                            _kotakRingkasan(izin, StatusKehadiran.izin),
+                            const SizedBox(width: 8),
+                            _kotakRingkasan(alpa, StatusKehadiran.alpa),
+                          ],
+                        ),
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            Text(
+                              tr('Rincian Kehadiran', 'Attendance Details'),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.headerGreen,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '${data.length} ${tr('hari', 'days')}',
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ...data.map((a) => _itemRincian(d.siswa.nama, a)),
+                      ],
                     ],
-                  ],
+                  ),
                 );
               },
-            )),
-Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Riwayat Absen', showBack: widget.showBack, onBack: widget.onBack)),  // header gelombang tetap di atas
-]),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SubPageHeader(
+              title: AppStrings.t('Riwayat Absensi'),
+              showBack: widget.showBack,
+              onBack: widget.onBack,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _kartuSiswa(SiswaModel s) {  // kartu profil ringkas nama dan kelas siswa
-    return Container(  // wadah kartu berbingkai putih
-      padding: const EdgeInsets.all(16),
+  Widget _kartuSiswa(SiswaModel s) {
+    return Container(
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          Container(  // lingkaran avatar berisi inisial siswa
-            width: 64,
-            height: 64,
+          Container(
+            width: 56,
+            height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xFFFFEFD2),
+              gradient: const LinearGradient(
+                colors: [Color(0xFFFFF4DC), Color(0xFFFDE6B8)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.primary, width: 2),
             ),
             child: Text(
-              _initials(s.nama),  // tampilkan inisial nama siswa
+              _initials(s.nama),
               style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w500,
+                fontFamily: 'Poppins',
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
                 color: AppColors.headerGreen,
               ),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  s.nama,  // tampilkan nama lengkap siswa
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  s.nama,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
                 ),
-                Text('Kelas ${s.namaKelas}', style: const TextStyle(fontSize: 13)),  // tampilkan informasi kelas siswa
+                const SizedBox(height: 2),
+                Text(
+                  '${tr('Kelas', 'Class')} ${s.namaKelas} · NISN ${s.nisn}',
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
               ],
             ),
           ),
@@ -232,73 +363,104 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Riwayat Absen
     );
   }
 
-  Widget _pilihBulan(List<DateTime> bulanList) {  // bangun widget dropdown pemilihan bulan
+  Widget _kartuPersentase(double persen, int hadir, int total) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        gradient: const LinearGradient(
+          colors: [AppColors.headerGreen, Color(0xFF3E4B26)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: DropdownButtonHideUnderline(  // sembunyikan garis bawah bawaan dropdown
-        child: DropdownButton<DateTime>(  // daftar pilihan bulan yang tersedia
-          value: _bulanDipilih,
-          isExpanded: true,
-          icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textDark),
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textHint,
-          ),
-          items: bulanList  // ubah daftar bulan menjadi item dropdown
-              .map(
-                (b) => DropdownMenuItem(
-                  value: b,
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.calendar_month,
-                        size: 20,
-                        color: AppColors.textHint,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(DateFormatter.bulanTahun(b)),  // format tampilan nama bulan dan tahun
-                    ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.insights_rounded, size: 18, color: AppColors.navActive),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('Tingkat Kehadiran Bulan Ini', 'Monthly Attendance Rate'),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white,
                   ),
                 ),
-              )
-              .toList(),
-          onChanged: (v) {  // tangani saat bulan baru dipilih
-            if (v != null) setState(() => _bulanDipilih = v);  // simpan bulan baru dan perbarui tampilan
-          },
-        ),
+              ),
+              Text(
+                '${persen.toStringAsFixed(0)}%',
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.navActive,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : (hadir / total).clamp(0.0, 1.0),
+              minHeight: 7,
+              backgroundColor: Colors.white.withValues(alpha: 0.2),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.navActive),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr(
+              '$hadir hadir dari $total hari tercatat',
+              '$hadir present out of $total recorded days',
+            ),
+            style: TextStyle(
+              fontFamily: 'Poppins',
+              fontSize: 11,
+              color: Colors.white.withValues(alpha: 0.8),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _kotakRingkasan(int jumlah, String label, Color bg, Color warna) {  // kotak hitung total per status kehadiran
+  Widget _kotakRingkasan(int jumlah, StatusKehadiran status) {
+    final (warna, latar, ikon) = _gayaStatus(status);
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
         decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(10),
+          color: latar,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: warna.withValues(alpha: 0.25)),
         ),
         child: Column(
           children: [
-            Text(  // angka jumlah hari sesuai status
+            Icon(ikon, size: 17, color: warna),
+            const SizedBox(height: 4),
+            Text(
               '$jumlah',
               style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w500,
+                fontFamily: 'Poppins',
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
                 color: warna,
               ),
             ),
-            Text(  // keterangan nama status
-              label,
+            Text(
+              _label(status),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+                fontFamily: 'Poppins',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
                 color: warna,
               ),
             ),
@@ -308,47 +470,78 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Riwayat Absen
     );
   }
 
-  Widget _itemRincian(String nama, AbsensiModel a) {  // kartu satu baris riwayat absensi harian
+  Widget _itemRincian(String nama, AbsensiModel a) {
+    final (warna, latar, ikon) = _gayaStatus(a.status);
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: latar,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(ikon, size: 21, color: warna),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  nama,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textHint,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(  // tanggal lengkap pencatatan absensi
                   DateFormatter.lengkap(a.tanggal),
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontFamily: 'Poppins',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  nama,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 11.5,
                     color: AppColors.textMuted,
                   ),
                 ),
               ],
             ),
           ),
-          Text(  // label status kehadiran di sisi kanan
-            _label(a.status),
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: _warna(a.status),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+            decoration: BoxDecoration(
+              color: latar,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: warna.withValues(alpha: 0.3)),
+            ),
+            child: Text(
+              _label(a.status),
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: warna,
+              ),
             ),
           ),
         ],
@@ -357,10 +550,10 @@ Positioned(top: 0, left: 0, right: 0, child: SubPageHeader(title: 'Riwayat Absen
   }
 }
 
-class _Data {  // penampung data gabungan layar absensi
-  final SiswaModel siswa;  // data profil siswa
-  final List<AbsensiModel> items;  // seluruh daftar catatan absensi
-  final String tahunAjaran;  // label tahun ajaran aktif
-  final String semesterAktif;  // semester berjalan dari server
-  const _Data(this.siswa, this.items, this.tahunAjaran, this.semesterAktif);  // konstruktor penampung data
+class _Data {
+  final SiswaModel siswa;
+  final List<AbsensiModel> items;
+  final String tahunAjaran;
+  final String semesterAktif;
+  const _Data(this.siswa, this.items, this.tahunAjaran, this.semesterAktif);
 }

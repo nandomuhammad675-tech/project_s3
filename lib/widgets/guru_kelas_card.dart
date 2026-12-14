@@ -3,6 +3,7 @@ import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/models/absensi_model.dart';
 import 'package:si_kesa/models/guru_model.dart';
 import 'package:si_kesa/services/absensi_service.dart';
+import 'package:si_kesa/widgets/loading_indicator.dart';
 
 /// Ringkasan kelas Guru + kartu "Absensi Hari Ini" (Sudah / Belum / Libur) dengan tombol Isi Absensi.
 /// Status absensi dimuat sendiri; kegagalannya tidak memblokir Beranda. Buat ulang dengan Key baru untuk menyegarkan.
@@ -91,16 +92,9 @@ class _GuruKelasCardState extends State<GuruKelasCard> {  // state pemuat status
                           ),
                         ),
                       ),
-                      if (memuat)  // tampilkan indikator putar kecil saat memuat
-                        const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: AppColors.primary,
-                          ),
-                        )
-                      else if (gagal)  // tampilkan tombol muat ulang jika gagal
+                      if (memuat)
+                        const LoadingIndicator.small(size: 22)
+                      else if (gagal)
                         TextButton.icon(  // tombol coba lagi ambil status absensi
                           onPressed: _muatUlang,
                           icon: const Icon(Icons.refresh, size: 18),

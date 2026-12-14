@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/screens/guru/absensi/absensi_screen.dart';
 import 'package:si_kesa/screens/guru/dashboard_screen.dart';
 import 'package:si_kesa/screens/guru/jadwal/jadwal_mengajar_screen.dart';
 import 'package:si_kesa/screens/guru/profil/profil_screen.dart';
+import 'package:si_kesa/services/auth_service.dart';
 import 'package:si_kesa/services/guru_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
 import 'package:si_kesa/widgets/guru_bottom_nav.dart';
 import 'package:si_kesa/widgets/guru_shell_scope.dart';
 
@@ -32,6 +35,7 @@ class _GuruMainScreenState extends State<GuruMainScreen> {
   @override
   void initState() {
     super.initState();
+    NotifikasiAppService.instance.muatUntuk(Peran.guru);
     _cekPeran();
   }
 
@@ -116,9 +120,7 @@ class _GuruMainScreenState extends State<GuruMainScreen> {
                   Navigator(
                     key: _kunci[i],
                     observers: [_pengamat[i]],
-                    onGenerateRoute: (_) => MaterialPageRoute(
-                      builder: (_) => _halamanUtama(i),
-                    ),
+                    onGenerateRoute: (_) => buatRuteHalaman(_halamanUtama(i)),
                   )
                 else
                   const SizedBox.shrink(),

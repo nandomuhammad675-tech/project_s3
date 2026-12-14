@@ -305,13 +305,9 @@ class _RiwayatAbsenGuruScreenState extends State<RiwayatAbsenGuruScreen> {  // p
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
-                            _mengunduh  // tampilkan spinner saat mengunduh atau ikon unduh
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),  // indikator proses unduh
-                    )
-                  : const Icon(Icons.file_download_outlined, color: Colors.white, size: 26),  // ikon unduh berkas
+              _mengunduh
+                  ? const LoadingIndicator.small(size: 24)
+                  : const Icon(Icons.file_download_outlined, color: Colors.white, size: 26),
               const SizedBox(width: 6),
               const Expanded(
                 child: Column(

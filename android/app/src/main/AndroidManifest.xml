@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Wajib agar APK release dapat memanggil API (izin ini sebelumnya hanya ada di debug/profile). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Izin notifikasi bar Android 13+ untuk pemberitahuan aplikasi SI-KESA. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="SI-KESA"
         android:name="${applicationName}"

@@ -1,38 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:si_kesa/services/locale_service.dart';
 import 'package:si_kesa/widgets/app_header.dart';
+import 'package:si_kesa/widgets/guru_header.dart';
 
-class SiswaHeader extends StatelessWidget {  // header halaman beranda portal siswa
-  const SiswaHeader({super.key});  // konstruktor header portal siswa
+class SiswaHeader extends StatelessWidget {
+  const SiswaHeader({super.key});
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan header sapaan siswa
-    return const AppHeader(  // gunakan kerangka header standar aplikasi
-      left: Column(  // susun judul portal dan pesan sambutan vertikal
+  Widget build(BuildContext context) {
+    return AppHeader(
+      left: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(  // judul utama portal siswa
-            'Portal Siswa',
-            style: TextStyle(
+          Text(
+            tr('Portal Siswa', 'Student Portal'),
+            style: const TextStyle(
+              fontFamily: 'Poppins',
               color: Colors.white,
               fontSize: 22,
               fontWeight: FontWeight.w700,
             ),
           ),
-          Text(  // sapaan selamat datang di aplikasi
-            'Selamat Datang Di SI-KESA',
-            style: TextStyle(
+          Text(
+            tr('Selamat Datang Di SI-KESA', 'Welcome to SI-KESA'),
+            style: const TextStyle(
+              fontFamily: 'Poppins',
               color: Colors.white,
-              fontSize: 15,
+              fontSize: 14.5,
               fontWeight: FontWeight.w500,
             ),
           ),
-          SizedBox(height: 2),
-          Text(  // pesan penyemangat singkat di bawah sapaan
-            'Semoga Hari Ini Menyenangkan!',
-            style: TextStyle(color: Colors.white, fontSize: 11),
+          const SizedBox(height: 2),
+          Text(
+            tr('Semoga Hari Ini Menyenangkan!', 'Have a Wonderful Day!'),
+            style: const TextStyle(
+              fontFamily: 'Poppins',
+              color: Colors.white70,
+              fontSize: 11,
+            ),
           ),
         ],
       ),
+      trailing: const TombolNotifikasiHeader(),
     );
   }
 }

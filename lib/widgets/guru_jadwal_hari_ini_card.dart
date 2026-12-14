@@ -205,7 +205,7 @@ class _BarisJadwal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kls = jadwal.namaKelas.isNotEmpty ? jadwal.namaKelas : namaKelas;
-    final labelSlot = (jadwal.namaSlot != null && jadwal.namaSlot!.isNotEmpty) ? jadwal.namaSlot! : null;
+    final labelSlot = jadwal.labelTampilSlot;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       child: IntrinsicHeight(
@@ -213,36 +213,16 @@ class _BarisJadwal extends StatelessWidget {
           children: [
             SizedBox(
               width: 82,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (labelSlot != null)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 3),
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: AppColors.headerGreen.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        labelSlot,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.headerGreen,
-                        ),
-                      ),
-                    ),
-                  Text(
-                    jadwal.rentangJam,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textDark,
-                    ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  jadwal.rentangJam,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
                   ),
-                ],
+                ),
               ),
             ),
             const VerticalDivider(width: 16, thickness: 1, color: AppColors.border),
@@ -251,6 +231,24 @@ class _BarisJadwal extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  if (labelSlot != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.headerGreen.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        labelSlot,
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.headerGreen,
+                        ),
+                      ),
+                    ),
                   Text(
                     isGuruMapel ? 'Kelas $kls' : jadwal.mapel,
                     maxLines: 2,

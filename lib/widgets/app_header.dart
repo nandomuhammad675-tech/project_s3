@@ -2,72 +2,74 @@ import 'package:flutter/material.dart';
 import 'package:si_kesa/config/theme_config.dart';
 
 /// Potongan gelombang di bagian bawah header.
-class WaveClipper extends CustomClipper<Path> {  // pemotong bentuk gelombang bagian bawah header
+class WaveClipper extends CustomClipper<Path> {
   @override
-  Path getClip(Size size) {  // bentuk jalur kurva gelombang berdasarkan ukuran
-    final path = Path()..lineTo(0, size.height - 24);  // mulai garis dari kiri atas ke kiri bawah
-    path.quadraticBezierTo(  // buat lengkungan gelombang pertama sisi kiri
+  Path getClip(Size size) {
+    final path = Path()..lineTo(0, size.height - 24);
+    path.quadraticBezierTo(
       size.width * 0.25, size.height,
       size.width * 0.5, size.height - 14,
     );
-    path.quadraticBezierTo(  // buat lengkungan gelombang kedua sisi kanan
+    path.quadraticBezierTo(
       size.width * 0.78, size.height - 32,
       size.width, size.height - 10,
     );
-    path.lineTo(size.width, 0);  // tarik garis ke sudut kanan atas
-    path.close();  // tutup jalur membentuk bidang tertutup
-    return path;  // kembalikan jalur potongan gelombang
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
   }
 
   @override
-  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;  // tidak perlu potong ulang karena bentuk statis
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }
 
 /// Header induk: SEMUA ukuran header diatur di sini saja.
-class AppHeader extends StatelessWidget {  // widget header utama bergelombang dengan logo sekolah
-  /// Isi bagian kiri (judul, tombol kembali, dll).
-  final Widget left;  // konten di sisi kiri header
+class AppHeader extends StatelessWidget {
+  final Widget left;
+  final Widget? trailing;
 
-  const AppHeader({super.key, required this.left});  // konstruktor header utama
+  const AppHeader({super.key, required this.left, this.trailing});
 
-  // ===== Atur ukuran header di sini (berlaku untuk semua layar) =====
-  static const double _tinggiHijau = 104;  // tinggi dasar lapisan hijau header
-  static const double _tebalGaris = 8;  // ketebalan garis aksen emas di bawah
-  static const double _tinggiLogo = 60;  // tinggi tampilan logo sekolah
-  static const String _logo = 'assets/images/logo_sekolah.png';  // path aset gambar logo sekolah
-  static double tinggi(BuildContext context) =>  // hitung total tinggi header termasuk status bar
+  static const double _tinggiHijau = 104;
+  static const double _tebalGaris = 8;
+  static const double _tinggiLogo = 60;
+  static const String _logo = 'assets/images/logo_sekolah.png';
+  static double tinggi(BuildContext context) =>
       _tinggiHijau + _tebalGaris + MediaQuery.of(context).padding.top;
-  // ===================================================================
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan tumpukan lapisan header
-    final top = MediaQuery.of(context).padding.top;  // ambil tinggi padding status bar perangkat
+  Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
 
-    return Stack(  // tumpuk lapisan emas di belakang lapisan hijau
+    return Stack(
       children: [
-        // Lapisan emas di belakang (garis gelombang tipis)
-        ClipPath(  // potong lapisan latar emas berbentuk gelombang
+        ClipPath(
           clipper: WaveClipper(),
           child: Container(
             height: _tinggiHijau + _tebalGaris + top,
             color: const Color(0xFFB5A55A),
           ),
         ),
-        // Lapisan hijau olive di depan
-        ClipPath(  // potong lapisan utama hijau berbentuk gelombang
+        ClipPath(
           clipper: WaveClipper(),
           child: Container(
             height: _tinggiHijau + top,
             width: double.infinity,
             padding: EdgeInsets.fromLTRB(16, top + 6, 16, 0),
             color: AppColors.headerGreen,
-            child: Row(  // susun konten kiri dan logo sejajar horizontal
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: left),  // isi ruang kiri dengan judul atau tombol
+                Expanded(child: left),
+                if (trailing != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, right: 6),
+                    child: trailing!,
+                  ),
+                ],
                 Padding(
-                  padding: const EdgeInsets.only(top: 8), // naikkan angka = logo makin turun
-                  child: Image.asset(  // tampilkan gambar logo sekolah di sisi kanan
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Image.asset(
                     _logo,
                     height: _tinggiLogo,
                     cacheHeight: (_tinggiLogo * 3).toInt(),

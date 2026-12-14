@@ -4,6 +4,8 @@ import 'package:si_kesa/models/siswa_model.dart';
 import 'package:si_kesa/screens/wali/jadwal_kelas_screen.dart';
 import 'package:si_kesa/screens/wali/jadwal_piket_screen.dart';
 import 'package:si_kesa/services/api_client.dart';
+import 'package:si_kesa/services/locale_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
 import 'package:si_kesa/services/wali_service.dart';
 import 'package:si_kesa/utils/date_formatter.dart';
 import 'package:si_kesa/widgets/app_header.dart';
@@ -45,11 +47,37 @@ class _SiswaDashboardScreenState extends State<SiswaDashboardScreen> {
     _MenuSiswa('Jadwal Piket', 'Lihat Jadwal Piket Kelas', Icons.cleaning_services, AppColors.accentOrange),
   ];
 
-  late Future<SiswaModel> _profil = WaliService.profil();
+  late Future<SiswaModel> _profil = _ambilProfilDanNotif();
+
+  Future<SiswaModel> _ambilProfilDanNotif({bool refresh = false}) async {
+    final s = await WaliService.profil(refresh: refresh);
+    _sinkronNotifSiswa(s);
+    return s;
+  }
+
+  Future<void> _sinkronNotifSiswa(SiswaModel s) async {
+    final abs = s.absensiHariIni;
+    if (abs == null || abs.status.isEmpty || abs.status == 'belum') return;
+    final tglIso = abs.tanggal.isNotEmpty ? abs.tanggal : DateFormatter.iso(DateTime.now());
+    final labelStatus = switch (abs.status) {
+      'hadir' => tr('Hadir di sekolah', 'Present at school'),
+      'sakit' => tr('Tercatat Sakit', 'Marked Sick'),
+      'izin' => tr('Tercatat Izin', 'Marked Excused'),
+      'alpa' => tr('Tidak hadir (Alpa)', 'Absent without notice'),
+      'libur' => tr('Hari Libur', 'School Holiday'),
+      _ => abs.status,
+    };
+    await NotifikasiAppService.instance.kirim(
+      judul: tr('Status Kehadiran Hari Ini', "Today's Attendance Status"),
+      pesan: '${s.nama} (${tr('Kelas', 'Class')} ${s.namaKelas}): $labelStatus.',
+      kategori: 'absensi',
+      kunciUnik: 'absen_wali_${tglIso}_${abs.status}',
+    );
+  }
 
   Future<void> _muat() async {
     setState(() {
-      _profil = WaliService.profil(refresh: true);
+      _profil = _ambilProfilDanNotif(refresh: true);
     });
     try {
       await _profil;
@@ -62,15 +90,11 @@ class _SiswaDashboardScreenState extends State<SiswaDashboardScreen> {
       return;
     }
     if (m.judul == 'Jadwal Kelas') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const JadwalKelasWaliScreen()),
-      );
+      Navigator.of(context).push(buatRuteHalaman(const JadwalKelasWaliScreen()));
       return;
     }
     if (m.judul == 'Jadwal Piket') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const JadwalPiketWaliScreen()),
-      );
+      Navigator.of(context).push(buatRuteHalaman(const JadwalPiketWaliScreen()));
     }
   }
 

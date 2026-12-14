@@ -1,63 +1,141 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/screens/wali/absensi_screen.dart';
 import 'package:si_kesa/screens/wali/dashboard_screen.dart';
 import 'package:si_kesa/screens/wali/disiplin_screen.dart';
 import 'package:si_kesa/screens/wali/nilai_screen.dart';
 import 'package:si_kesa/screens/wali/profil_siswa_screen.dart';
+import 'package:si_kesa/services/auth_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
 import 'package:si_kesa/widgets/siswa_bottom_nav.dart';
 
-/// Cangkang Wali Murid: semua halaman utama ada di sini sehingga
-/// bottom nav (footer) selalu tampil. Urutan: Home, Nilai, Absen, Disiplin, Profil.
-class SiswaMainScreen extends StatefulWidget {  // cangkang utama navigasi tab untuk wali murid
-  const SiswaMainScreen({super.key});  // konstruktor layar utama wali
+/// Cangkang Wali Murid / Siswa: arsitektur disamakan dengan GuruMainScreen (tiap tab punya
+/// Navigator sendiri sehingga bilah bawah tetap tampil konsisten saat membuka halaman fitur).
+class SiswaMainScreen extends StatefulWidget {
+  const SiswaMainScreen({super.key});
 
   @override
-  State<SiswaMainScreen> createState() => _SiswaMainScreenState();  // buat instance state navigasi utama
+  State<SiswaMainScreen> createState() => _SiswaMainScreenState();
 }
 
-class _SiswaMainScreenState extends State<SiswaMainScreen> {  // pengelola state perpindahan tab wali
-  int _index = 0;  // indeks tab halaman yang sedang aktif
-  final Set<int> _dibuka = {0}; // tab dimuat saat pertama dibuka
+class _SiswaMainScreenState extends State<SiswaMainScreen> {
+  static const _jumlahTab = 5;
 
-  Widget _halaman(int i) {  // bangun widget halaman sesuai indeks tab
-    if (!_dibuka.contains(i)) return const SizedBox.shrink();  // tunda pembuatan halaman sebelum tab dibuka
-    switch (i) {  // pilih halaman berdasarkan indeks navigasi
-      case 0:
-        return SiswaDashboardScreen(onBukaTab: _pindah);  // halaman beranda dengan pintasan pindah tab
-      case 1:
-        return NilaiSiswaScreen(onBack: () => _pindah(0));  // halaman nilai kembali ke beranda
-      case 2:
-        return AbsensiSiswaScreen(onBack: () => _pindah(0));  // halaman absensi kembali ke beranda
-      case 3:
-        return DisiplinSiswaScreen(onBack: () => _pindah(0));  // halaman disiplin kembali ke beranda
-      default:
-        return ProfilSiswaScreen(onBack: () => _pindah(0));  // halaman profil kembali ke beranda
+  int _index = 0;
+  final List<GlobalKey<NavigatorState>> _kunci =
+      List.generate(_jumlahTab, (_) => GlobalKey<NavigatorState>());
+  final List<bool> _dibuka = [true, false, false, false, false];
+  final List<int> _kedalaman = List.filled(_jumlahTab, 0);
+
+  @override
+  void initState() {
+    super.initState();
+    NotifikasiAppService.instance.muatUntuk(Peran.wali);
+  }
+
+  late final List<_PengamatTabSiswa> _pengamat = List.generate(
+    _jumlahTab,
+    (i) => _PengamatTabSiswa((dalam) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _kedalaman[i] != dalam) setState(() => _kedalaman[i] = dalam);
+      });
+    }),
+  );
+
+  Widget _halamanUtama(int i) => switch (i) {
+        0 => SiswaDashboardScreen(onBukaTab: _pindah),
+        1 => NilaiSiswaScreen(showBack: false, onBack: () => _pindah(0)),
+        2 => AbsensiSiswaScreen(showBack: false, onBack: () => _pindah(0)),
+        3 => DisiplinSiswaScreen(showBack: false, onBack: () => _pindah(0)),
+        _ => ProfilSiswaScreen(showBack: false, onBack: () => _pindah(0)),
+      };
+
+  void _pindah(int i) {
+    _kunci[i].currentState?.popUntil((r) => r.isFirst);
+    if (i != _index) {
+      setState(() {
+        _dibuka[i] = true;
+        _index = i;
+      });
     }
   }
 
-  void _pindah(int i) => setState(() {  // pindah ke tab tujuan dan tandai sudah dibuka
-        _dibuka.add(i);  // catat tab agar mulai dimuat
-        _index = i;  // ubah tab aktif saat ini
-      });
+  Future<void> _kembali() async {
+    final nav = _kunci[_index].currentState;
+    if (nav != null && await nav.maybePop()) return;
+    if (!mounted) return;
+    if (_index != 0) {
+      setState(() => _index = 0);
+      return;
+    }
+    SystemNavigator.pop();
+  }
 
   @override
-  Widget build(BuildContext context) {  // bangun kerangka navigasi bawah dan isi tab
-    return PopScope(  // atur perilaku tombol kembali sistem
-      canPop: _index == 0,  // izinkan keluar hanya saat berada di tab Home
-      // Tombol kembali HP: dari tab lain ke Home dulu
-      onPopInvokedWithResult: (didPop, _) {  // tangani saat tombol kembali dicegat
-        if (!didPop) _pindah(0);  // arahkan kembali ke tab beranda
+  Widget build(BuildContext context) {
+    final keyboardTerbuka = MediaQuery.of(context).viewInsets.bottom > 0;
+    final ikonAktif = _kedalaman[_index] > 0 ? -1 : _index;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _kembali();
       },
-      child: Scaffold(  // kerangka utama layar navigasi wali
-        body: IndexedStack(  // pertahankan state tiap tab yang sudah dibuka
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: IndexedStack(
           index: _index,
-          children: List.generate(5, _halaman),  // sediakan lima slot halaman sesuai menu
+          children: [
+            for (var i = 0; i < _jumlahTab; i++)
+              if (_dibuka[i])
+                Navigator(
+                  key: _kunci[i],
+                  observers: [_pengamat[i]],
+                  onGenerateRoute: (_) => buatRuteHalaman(_halamanUtama(i)),
+                )
+              else
+                const SizedBox.shrink(),
+          ],
         ),
-        bottomNavigationBar: SiswaBottomNav(  // bilah navigasi bawah lima tab
-          currentIndex: _index,
-          onTap: _pindah,
-        ),
+        bottomNavigationBar: keyboardTerbuka
+            ? null
+            : SiswaBottomNav(
+                currentIndex: ikonAktif,
+                onTap: _pindah,
+              ),
       ),
     );
+  }
+}
+
+class _PengamatTabSiswa extends NavigatorObserver {
+  _PengamatTabSiswa(this.saatUbah);
+
+  final ValueChanged<int> saatUbah;
+  int _dalam = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null && route is PageRoute) {
+      _dalam++;
+      saatUbah(_dalam);
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute && _dalam > 0) {
+      _dalam--;
+      saatUbah(_dalam);
+    }
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute && _dalam > 0) {
+      _dalam--;
+      saatUbah(_dalam);
+    }
   }
 }

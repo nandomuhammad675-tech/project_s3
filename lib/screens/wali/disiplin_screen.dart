@@ -33,6 +33,14 @@ class _DisiplinSiswaScreenState extends State<DisiplinSiswaScreen> {  // pengelo
     });
   }
 
+  Future<void> _segarkan() async {
+    final f = _muat();
+    setState(() => _future = f);
+    try {
+      await f;
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {  // bangun tampilan utama halaman kedisiplinan
     final tinggi = AppHeader.tinggi(context); // tinggi header gelombang
@@ -54,30 +62,36 @@ Positioned.fill(child: FutureBuilder<_Data>(  // bangun tampilan sesuai status m
                 // Terbaru di atas
                 final data = [...d.items]..sort((a, b) => b.tanggal.compareTo(a.tanggal));  // salin daftar lalu urutkan tanggal terbaru
 
-                return ListView(  // daftar vertikal catatan kedisiplinan
-                  padding: EdgeInsets.fromLTRB(20, 24 + tinggi, 20, 24),
-                  children: [
-                    if (data.isNotEmpty)  // tampilkan total catatan jika daftar tidak kosong
-                      Padding(
-                        padding: const EdgeInsets.only(left: 2, bottom: 2),
-                        child: Text(
-                          '${data.length} catatan',  // tampilkan jumlah seluruh catatan
-                          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                        ),
-                      ),
-                    if (data.isEmpty)  // tampilkan pesan kosong jika belum ada catatan
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 48),
-                        child: Center(
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  edgeOffset: tinggi,
+                  onRefresh: _segarkan,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(20, 24 + tinggi, 20, 24),
+                    children: [
+                      if (data.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 2, bottom: 2),
                           child: Text(
-                            'Belum ada catatan kedisiplinan.',
-                            style: TextStyle(color: AppColors.textMuted),
+                            '${data.length} catatan',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                           ),
                         ),
-                      )
-                    else  // tampilkan seluruh kartu catatan kedisiplinan
-                      ...data.map((x) => _item(d.nama, x)),  // ubah tiap catatan menjadi widget kartu
-                  ],
+                      if (data.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 48),
+                          child: Center(
+                            child: Text(
+                              'Belum ada catatan kedisiplinan.',
+                              style: TextStyle(color: AppColors.textMuted),
+                            ),
+                          ),
+                        )
+                      else
+                        ...data.map((x) => _item(d.nama, x)),
+                    ],
+                  ),
                 );
               },
             )),

@@ -34,6 +34,14 @@ class _NilaiSiswaScreenState extends State<NilaiSiswaScreen> {  // pengelola sta
     });
   }
 
+  Future<void> _segarkan() async {
+    final f = WaliService.nilai();
+    setState(() => _future = f);
+    try {
+      await f;
+    } catch (_) {}
+  }
+
   // Jumlah kolom UH mengikuti data terpanjang
   int get _jumlahUh => _data.fold<int>(  // hitung jumlah kolom UH terbanyak dari semua mapel
         0,
@@ -86,26 +94,32 @@ Positioned.fill(child: FutureBuilder<NilaiResult>(  // bangun UI sesuai status p
                 _semester ??= hasil.semesterAktif;  // setel semester awal dari semester aktif
                 _data = hasil.items.where((m) => m.semester == _semester).toList();  // saring nilai sesuai semester terpilih
 
-                return ListView(  // daftar vertikal konten halaman nilai
-                  padding: EdgeInsets.fromLTRB(16, 24 + tinggi, 16, 24),
-                  children: [
-                    _pilihSemester(hasil.tahunAjaran, hasil.semesterAktif),  // tombol pemilih semester
-                    const SizedBox(height: 18),
-                    _tabBar(),  // deretan tab UH, ASTS, dan ASAS
-                    const SizedBox(height: 22),
-                    if (_data.isEmpty)  // tampilkan pesan kosong jika belum ada nilai
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 48),
-                        child: Center(
-                          child: Text(
-                            'Belum ada nilai.',
-                            style: TextStyle(color: AppColors.textMuted),
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  edgeOffset: tinggi,
+                  onRefresh: _segarkan,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(16, 24 + tinggi, 16, 24),
+                    children: [
+                      _pilihSemester(hasil.tahunAjaran, hasil.semesterAktif),
+                      const SizedBox(height: 18),
+                      _tabBar(),
+                      const SizedBox(height: 22),
+                      if (_data.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 48),
+                          child: Center(
+                            child: Text(
+                              'Belum ada nilai.',
+                              style: TextStyle(color: AppColors.textMuted),
+                            ),
                           ),
-                        ),
-                      )
-                    else  // tampilkan tabel daftar nilai mata pelajaran
-                      _tabel(),  // widget tabel rekap nilai
-                  ],
+                        )
+                      else
+                        _tabel(),
+                    ],
+                  ),
                 );
               },
             )),

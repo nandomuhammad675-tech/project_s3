@@ -1,8 +1,9 @@
 import 'package:si_kesa/models/jadwal_model.dart';
 import 'package:si_kesa/services/api_client.dart';
+import 'package:si_kesa/services/locale_service.dart';
 import 'package:si_kesa/utils/date_formatter.dart';
 
-/// Jadwal pelajaran sisi Guru (READ-ONLY; dikelola Admin memakai master slot JP & istirahat).
+/// Jadwal pelajaran sisi Guru (mendukung slot JP & istirahat serta permintaan ubah jadwal).
 class JadwalService {
   JadwalService._();
 
@@ -39,5 +40,41 @@ class JadwalService {
         return a.jamMulai.compareTo(b.jamMulai);
       });
     return items;
+  }
+
+  /// PUT /api/guru/jadwal/{id}. Jika server mengunci jadwal hanya untuk Admin (403/404/405),
+  /// lemparkan pesan ramah agar pengguna memahami status server.
+  static Future<void> ubah(
+    int id, {
+    required String semester,
+    required int idMapel,
+    required String hari,
+    required String jamMulai,
+    required String jamSelesai,
+    int? idSlot,
+    String? keterangan,
+  }) async {
+    try {
+      await _api.put('/api/guru/jadwal/$id', body: {
+        'semester': semester,
+        'id_mapel': idMapel,
+        'hari': hari,
+        'jam_mulai': jamMulai,
+        'jam_selesai': jamSelesai,
+        'id_slot': ?idSlot,
+        'keterangan': keterangan ?? '',
+      });
+    } on ApiException catch (e) {
+      if (e.statusCode == 403 || e.statusCode == 404 || e.statusCode == 405) {
+        throw ApiException(
+          tr(
+            'Perubahan jadwal saat ini dikunci oleh server (hanya Admin Sekolah yang dapat mengubah jadwal). Hubungi Admin bila perlu penyesuaian.',
+            'Schedule editing is currently locked by the server (School Admin only). Please contact the Admin if an update is needed.',
+          ),
+          statusCode: e.statusCode,
+        );
+      }
+      rethrow;
+    }
   }
 }

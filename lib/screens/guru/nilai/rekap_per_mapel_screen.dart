@@ -9,6 +9,7 @@ import 'package:si_kesa/services/disiplin_service.dart';
 import 'package:si_kesa/services/guru_service.dart';
 import 'package:si_kesa/services/nilai_service.dart';
 import 'package:si_kesa/utils/berkas_helper.dart';
+import 'package:si_kesa/widgets/app_dropdown.dart';
 import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
@@ -390,33 +391,16 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
     required ValueChanged<T?>? saatUbah,
     String? petunjuk,
   }) {
-    return Container(
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: saatUbah == null ? const Color(0xFFF3F3F3) : AppColors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: pilihan.any((p) => p.$1 == nilai) ? nilai : null,
-          isExpanded: true,
-          hint: petunjuk == null
-              ? null
-              : Text(petunjuk, style: const TextStyle(fontSize: 12, color: AppColors.textHint)),
-          icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textDark),
-          style: const TextStyle(fontSize: 12, color: AppColors.textDark, fontFamily: 'Poppins'),
-          items: [
-            for (final p in pilihan)
-              DropdownMenuItem<T>(
-                value: p.$1,
-                child: Text(p.$2, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: saatUbah,
-        ),
-      ),
+    return AppDropdown<T>(
+      value: pilihan.any((p) => p.$1 == nilai) ? nilai : null,
+      hint: petunjuk ?? 'Pilih',
+      compact: true,
+      enabled: saatUbah != null,
+      items: [
+        for (final p in pilihan)
+          AppDropdownItem<T>(value: p.$1, label: p.$2),
+      ],
+      onChanged: saatUbah,
     );
   }
 
@@ -641,11 +625,7 @@ class _RekapPerMapelScreenState extends State<RekapPerMapelScreen> {
                 )
               : null,
           child: _mengunduh
-              ? SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: fg),
-                )
+              ? const LoadingIndicator.small(size: 24)
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

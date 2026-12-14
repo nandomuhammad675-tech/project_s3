@@ -1,284 +1,343 @@
 import 'package:flutter/material.dart';
-import 'package:si_kesa/widgets/notifikasi.dart';
 import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/models/guru_disiplin_model.dart';
 import 'package:si_kesa/models/piket_model.dart';
 import 'package:si_kesa/services/api_client.dart';
+import 'package:si_kesa/services/locale_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
 import 'package:si_kesa/services/piket_service.dart';
 import 'package:si_kesa/utils/date_formatter.dart';
+import 'package:si_kesa/widgets/app_dialog.dart';
+import 'package:si_kesa/widgets/app_dropdown.dart';
 import 'package:si_kesa/widgets/error_state.dart';
-import 'package:si_kesa/widgets/loading_indicator.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
+import 'package:si_kesa/widgets/loading_indicator.dart';
+import 'package:si_kesa/widgets/notifikasi.dart';
 
-/// Jadwal Piket Guru: form tambah/ubah piket per hari + enam kartu hari (Senin sampai Sabtu).
-/// Memilih hari yang sudah punya piket otomatis membuka mode ubah (satu piket per hari).
-class PiketGuruScreen extends StatefulWidget {  // layar pengelolaan jadwal piket guru
-  const PiketGuruScreen({super.key});  // konstruktor layar jadwal piket
+/// Jadwal Piket Guru: UI rapi, penataan penambahan siswa lebih jelas, dropdown interaktif,
+/// serta pop-up dialog konfirmasi untuk simpan, perbarui, dan hapus (Poin #22).
+class PiketGuruScreen extends StatefulWidget {
+  const PiketGuruScreen({super.key});
 
   @override
-  State<PiketGuruScreen> createState() => _PiketGuruScreenState();  // buat objek state jadwal piket
+  State<PiketGuruScreen> createState() => _PiketGuruScreenState();
 }
 
-class _PiketGuruScreenState extends State<PiketGuruScreen> {  // pengelola state layar jadwal piket
-  static const _hariApi = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];  // daftar nilai hari sesuai format API
-  static const _namaHari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];  // label nama hari untuk tampilan UI
+class _PiketGuruScreenState extends State<PiketGuruScreen> {
+  static const _hariApi = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
 
-  List<PiketModel> _piket = const [];  // daftar jadwal piket yang sudah tersimpan
-  List<SiswaKelasModel> _siswa = const [];  // daftar seluruh siswa aktif di kelas
-  bool _memuat = true;  // penanda proses muat data awal
-  String? _galatMuat;  // pesan galat jika gagal memuat data
+  List<PiketModel> _piket = const [];
+  List<SiswaKelasModel> _siswa = const [];
+  bool _memuat = true;
+  String? _galatMuat;
 
-  String? _hari; // hari yang sedang dikerjakan di form
-  PiketModel? _diubah; // null = mode tambah
-  final List<int> _terpilih = []; // id siswa bertugas, urut sesuai pemilihan
-  bool _menyimpan = false;  // penanda proses simpan atau hapus ke server
-  String? _pesan;  // pesan validasi atau galat pada form
+  String? _hari;
+  PiketModel? _diubah;
+  final List<int> _terpilih = [];
+  bool _menyimpan = false;
 
-  final _scroll = ScrollController();  // kontroler gulir untuk kembali ke atas form
+  final _scroll = ScrollController();
 
   @override
-  void initState() {  // inisialisasi state saat layar dibuka
+  void initState() {
     super.initState();
-    _muat();  // muat jadwal piket dan daftar siswa awal
+    _muat();
   }
 
   @override
-  void dispose() {  // bersihkan kontroler saat layar ditutup
-    _scroll.dispose();  // lepas kontroler gulir dari memori
+  void dispose() {
+    _scroll.dispose();
     super.dispose();
   }
 
   // ===================== Data =====================
 
-  /// [senyap] true = muat ulang tanpa mengganti layar dengan indikator/galat (setelah simpan).
-  Future<void> _muat({bool senyap = false}) async {  // muat jadwal piket dan siswa secara paralel
-    try {  // mulai permintaan data ke server
-      final hasil = await Future.wait<dynamic>([  // jalankan dua permintaan API bersamaan
-        PiketService.daftar(),  // ambil daftar jadwal piket kelas
-        PiketService.siswa(),  // ambil daftar siswa kelas
+  Future<void> _muat({bool senyap = false}) async {
+    try {
+      final hasil = await Future.wait<dynamic>([
+        PiketService.daftar(),
+        PiketService.siswa(),
       ]);
-      if (!mounted) return;  // hentikan jika widget sudah tidak aktif
-      setState(() {  // perbarui state dengan data terbaru
-        _piket = hasil[0] as List<PiketModel>;  // simpan daftar jadwal piket
-        _siswa = hasil[1] as List<SiswaKelasModel>;  // simpan daftar siswa kelas
-        _memuat = false;  // matikan indikator loading
-        _galatMuat = null;  // hapus pesan galat sebelumnya
+      if (!mounted) return;
+      setState(() {
+        _piket = hasil[0] as List<PiketModel>;
+        _siswa = hasil[1] as List<SiswaKelasModel>;
+        _memuat = false;
+        _galatMuat = null;
       });
-    } catch (e) {  // tangani kegagalan saat memuat data
-      if (!mounted || senyap) return;  // abaikan jika layar hilang atau muat senyap
-      setState(() {  // tampilkan galat di state layar
-        _galatMuat = pesanDariError(e);  // ubah error jadi pesan ramah pengguna
-        _memuat = false;  // matikan indikator loading
+    } catch (e) {
+      if (!mounted || senyap) return;
+      setState(() {
+        _galatMuat = pesanDariError(e);
+        _memuat = false;
       });
     }
   }
 
-  void _cobaLagi() {  // muat ulang data setelah terjadi galat
-    setState(() {  // reset tampilan ke kondisi memuat
+  void _cobaLagi() {
+    setState(() {
       _memuat = true;
       _galatMuat = null;
     });
-    _muat();  // panggil ulang fungsi muat data
+    _muat();
   }
 
-  PiketModel? _cari(String hari) {  // cari jadwal piket berdasarkan nama hari
-    for (final p in _piket) {  // telusuri daftar jadwal yang tersedia
-      if (p.hari == hari) return p;  // kembalikan jadwal jika hari cocok
+  PiketModel? _cari(String hari) {
+    for (final p in _piket) {
+      if (p.hari == hari) return p;
     }
-    return null;  // kembalikan null jika hari belum ada jadwal
+    return null;
   }
 
-  String _namaSiswa(int id) {  // cari nama siswa berdasarkan ID
-    for (final s in _siswa) {  // telusuri daftar siswa aktif
-      if (s.idSiswa == id) return s.nama;  // kembalikan nama jika ID cocok
+  String _namaSiswa(int id) {
+    for (final s in _siswa) {
+      if (s.idSiswa == id) return s.nama;
     }
-    return 'Siswa #$id';  // fallback teks jika siswa tidak ditemukan
+    return 'Siswa #$id';
+  }
+
+  String _inisial(String nama) {
+    final parts = nama.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts[0].isEmpty) return '?';
+    final a = parts[0][0];
+    final b = parts.length > 1 && parts[1].isNotEmpty ? parts[1][0] : '';
+    return (a + b).toUpperCase();
   }
 
   // ===================== Form =====================
 
-  void _reset() {  // kosongkan seluruh isian form ke mode awal
-    setState(() {  // reset hari, target ubah, dan pilihan siswa
+  void _reset() {
+    setState(() {
       _hari = null;
       _diubah = null;
       _terpilih.clear();
-      _pesan = null;
       _menyimpan = false;
     });
   }
 
-  /// Dipakai dropdown Hari dan tombol Ubah/Tambah di kartu.
-  /// Hari yang sudah punya piket -> mode ubah (siswa terisi). Hari kosong -> mode tambah.
-  void _fokusHari(String hari) {  // muat hari terpilih ke form tambah atau ubah
-    final ada = _cari(hari);  // periksa apakah hari sudah punya jadwal
-    setState(() {  // perbarui state form sesuai jadwal hari
-      _pesan = null;
+  void _fokusHari(String hari) {
+    final ada = _cari(hari);
+    setState(() {
       _hari = hari;
-      if (ada != null) {  // masuk mode ubah jika jadwal sudah ada
-        _diubah = ada;  // simpan referensi jadwal yang sedang diubah
-        _terpilih  // isi chip dengan siswa dari jadwal tersimpan
+      if (ada != null) {
+        _diubah = ada;
+        _terpilih
           ..clear()
           ..addAll(ada.siswa.map((s) => s.idSiswa));
-      } else {  // masuk mode tambah untuk hari yang kosong
-        if (_diubah != null) _terpilih.clear(); // pindah dari mode ubah ke hari kosong
-        _diubah = null;  // pastikan mode ubah dinonaktifkan
+      } else {
+        if (_diubah != null) _terpilih.clear();
+        _diubah = null;
       }
     });
   }
 
-  void _keAtas() {  // gulir layar mulus ke bagian atas form
-    if (_scroll.hasClients) {  // pastikan kontroler sudah terpasang ke ListView
-      _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);  // animasikan gulir menuju posisi paling atas
+  void _keAtas() {
+    if (_scroll.hasClients) {
+      _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
     }
   }
 
-  Future<void> _simpan() async {  // simpan jadwal piket baru atau pembaruan ke server
-    if (_menyimpan) return; // cegah ketukan ganda
-    if (_hari == null) {  // validasi hari wajib dipilih
-      setState(() => _pesan = 'Pilih hari terlebih dahulu.');  // tampilkan pesan peringatan pilih hari
+  Future<void> _simpan() async {
+    if (_menyimpan) return;
+    if (_hari == null) {
+      _tampilkanPesan(
+        tr('Pilih hari piket terlebih dahulu.', 'Please select a duty day first.'),
+        jenis: JenisNotifikasi.peringatan,
+      );
       return;
     }
-    if (_terpilih.isEmpty) {  // validasi minimal satu siswa piket dipilih
-      setState(() => _pesan = 'Pilih minimal satu siswa piket.');  // tampilkan pesan peringatan pilih siswa
+    if (_terpilih.isEmpty) {
+      _tampilkanPesan(
+        tr('Pilih minimal satu siswa piket.', 'Please select at least one student.'),
+        jenis: JenisNotifikasi.peringatan,
+      );
       return;
     }
 
-    setState(() {  // aktifkan status menyimpan dan bersihkan pesan lama
-      _menyimpan = true;
-      _pesan = null;
-    });
+    final mengubah = _diubah != null;
+    final labelHari = DateFormatter.labelHariDariApi(_hari!);
+    final daftarNama = _terpilih.map(_namaSiswa).join(', ');
 
-    final mengubah = _diubah != null;  // tentukan apakah operasi berupa ubah atau tambah
-    try {  // kirim data jadwal piket ke API
-      if (mengubah) {  // panggil endpoint ubah jadwal piket
-        await PiketService.ubah(_diubah!.idPiket, idSiswa: List.of(_terpilih));  // kirim daftar siswa piket terbaru
-      } else {  // panggil endpoint tambah jadwal piket baru
-        await PiketService.tambah(hari: _hari!, idSiswa: List.of(_terpilih));  // kirim hari dan daftar siswa piket
-      }
-      if (!mounted) return;  // hentikan jika layar sudah ditutup
-      _reset();  // bersihkan form setelah berhasil simpan
-      _tampilkanPesan(mengubah ? 'Jadwal piket diperbarui.' : 'Jadwal piket tersimpan.', jenis: JenisNotifikasi.berhasil);  // tampilkan notifikasi sukses sesuai mode
-      await _muat(senyap: true);  // segarkan kartu jadwal secara senyap
-    } catch (e) {  // tangani kegagalan saat menyimpan jadwal
-      _gagal(e);  // proses dan tampilkan pesan galat
-    }
-  }
-
-  Future<void> _hapus() async {  // hapus jadwal piket hari yang sedang diubah
-    final piket = _diubah;  // ambil jadwal piket target penghapusan
-    if (piket == null || _menyimpan) return;  // abaikan jika tidak ada target atau sedang proses
-
-    final yakin = await showDialog<bool>(  // tampilkan dialog konfirmasi sebelum menghapus
-      context: context,
-      builder: (ctx) => AlertDialog(  // kotak dialog peringatan hapus jadwal
-        title: Text('Hapus piket hari ${_namaHari[_hariApi.indexOf(piket.hari)]}?'),
-        content: const Text('Daftar siswa piket hari ini ikut terhapus.'),
-        actions: [
-          TextButton(  // tombol batal menghapus jadwal
-            onPressed: () => Navigator.of(ctx).pop(false),  // tutup dialog dengan hasil batal
-            child: const Text('Batal'),
-          ),
-          TextButton(  // tombol konfirmasi hapus jadwal
-            onPressed: () => Navigator.of(ctx).pop(true),  // tutup dialog dengan hasil setuju hapus
-            child: const Text('Hapus', style: TextStyle(color: Color(0xFFFF0000))),
-          ),
-        ],
-      ),
+    final yakin = await tampilkanDialogKonfirmasi(
+      context,
+      judul: mengubah
+          ? tr('Perbarui Jadwal Piket?', 'Update Duty Roster?')
+          : tr('Simpan Jadwal Piket?', 'Save Duty Roster?'),
+      pesan: mengubah
+          ? tr(
+              'Perubahan jadwal piket hari $labelHari (${_terpilih.length} siswa) akan disimpan.',
+              'Updates to $labelHari duty roster (${_terpilih.length} students) will be saved.',
+            )
+          : tr(
+              'Jadwal piket hari $labelHari untuk ${_terpilih.length} siswa akan ditambahkan.',
+              'Duty roster for $labelHari with ${_terpilih.length} students will be saved.',
+            ),
+      detailTambahan: '${tr('Petugas Piket', 'Students')}: $daftarNama',
+      labelKonfirmasi: mengubah ? AppStrings.t('Perbarui') : AppStrings.t('Simpan'),
+      tipe: TipeDialog.konfirmasi,
+      ikon: mengubah ? Icons.edit_calendar_rounded : Icons.cleaning_services_rounded,
     );
-    if (yakin != true || !mounted) return;  // batal jika ditolak atau layar sudah hilang
+    if (yakin != true || !mounted) return;
 
-    setState(() {  // tandai proses penghapusan sedang berjalan
-      _menyimpan = true;
-      _pesan = null;
-    });
-    try {  // kirim permintaan hapus jadwal ke API
-      await PiketService.hapus(piket.idPiket);  // hapus jadwal berdasarkan ID piket
-      if (!mounted) return;  // hentikan jika widget tidak aktif
-      _reset();  // kosongkan form setelah jadwal dihapus
-      _tampilkanPesan('Jadwal piket dihapus.', jenis: JenisNotifikasi.berhasil);  // tampilkan notifikasi sukses hapus
-      await _muat(senyap: true);  // segarkan daftar jadwal secara senyap
-    } catch (e) {  // tangani kegagalan saat menghapus jadwal
-      _gagal(e);  // proses dan tampilkan pesan galat
+    setState(() => _menyimpan = true);
+
+    try {
+      if (mengubah) {
+        await PiketService.ubah(_diubah!.idPiket, idSiswa: List.of(_terpilih));
+      } else {
+        await PiketService.tambah(hari: _hari!, idSiswa: List.of(_terpilih));
+      }
+      if (!mounted) return;
+      _reset();
+      final msg = mengubah
+          ? tr('Jadwal piket hari $labelHari berhasil diperbarui.', '$labelHari duty roster updated.')
+          : tr('Jadwal piket hari $labelHari berhasil disimpan.', '$labelHari duty roster saved.');
+      _tampilkanPesan(msg, jenis: JenisNotifikasi.berhasil);
+      NotifikasiAppService.instance.kirim(
+        judul: mengubah
+            ? tr('Jadwal Piket Diperbarui', 'Duty Roster Updated')
+            : tr('Jadwal Piket Tersimpan', 'Duty Roster Saved'),
+        pesan: msg,
+        kategori: 'piket',
+      );
+      await _muat(senyap: true);
+    } catch (e) {
+      _gagal(e);
     }
   }
 
-  void _gagal(Object e) {  // olah error simpan atau hapus menjadi pesan form
-    if (!mounted) return;  // batal ubah state jika layar hilang
+  Future<void> _hapus({PiketModel? target}) async {
+    final piket = target ?? _diubah;
+    if (piket == null || _menyimpan) return;
+
+    final labelHari = DateFormatter.labelHariDariApi(piket.hari);
+    final yakin = await tampilkanDialogKonfirmasi(
+      context,
+      judul: tr('Hapus Piket Hari $labelHari?', 'Delete $labelHari Duty Roster?'),
+      pesan: tr(
+        'Seluruh daftar siswa piket pada hari $labelHari akan dihapus.',
+        'All students assigned for $labelHari duty will be removed.',
+      ),
+      detailTambahan: piket.namaSiswa.isNotEmpty
+          ? '${tr('Siswa', 'Students')}: ${piket.namaSiswa}'
+          : null,
+      labelKonfirmasi: AppStrings.t('Hapus'),
+      tipe: TipeDialog.bahaya,
+    );
+    if (yakin != true || !mounted) return;
+
+    setState(() => _menyimpan = true);
+    try {
+      await PiketService.hapus(piket.idPiket);
+      if (!mounted) return;
+      _reset();
+      final msg = tr('Jadwal piket hari $labelHari berhasil dihapus.', '$labelHari duty roster deleted.');
+      _tampilkanPesan(msg, jenis: JenisNotifikasi.berhasil);
+      NotifikasiAppService.instance.kirim(
+        judul: tr('Jadwal Piket Dihapus', 'Duty Roster Deleted'),
+        pesan: msg,
+        kategori: 'piket',
+      );
+      await _muat(senyap: true);
+    } catch (e) {
+      _gagal(e);
+    }
+  }
+
+  void _gagal(Object e) {
+    if (!mounted) return;
     String pesan;
-    if (e is ApiException) {  // periksa apakah error berasal dari respons API
-      // Tanpa kode status = jaringan putus/timeout: pilihan tetap di layar.
-      pesan = e.statusCode == null  // bedakan gangguan koneksi dengan galat validasi server
-          ? 'Belum tersimpan. Periksa koneksi lalu coba lagi.'
+    if (e is ApiException) {
+      pesan = e.statusCode == null
+          ? tr('Belum tersimpan. Periksa koneksi lalu coba lagi.', 'Not saved. Check your connection.')
           : (e.errors.values.firstOrNull ?? e.message);
-    } else {  // tangani jenis error umum lainnya
-      pesan = pesanDariError(e);  // ubah error umum menjadi teks ramah pengguna
+    } else {
+      pesan = pesanDariError(e);
     }
-    setState(() {  // hentikan status menyimpan dan tampilkan pesan galat
-      _menyimpan = false;
-      _pesan = pesan;
-    });
+    setState(() => _menyimpan = false);
+    _tampilkanPesan(pesan, jenis: JenisNotifikasi.gagal);
   }
 
-  void _tampilkanPesan(String teks, {JenisNotifikasi jenis = JenisNotifikasi.info}) {  // helper tampilkan notifikasi mengambang
-    tampilkanNotifikasi(context, teks, jenis: jenis);  // teruskan notifikasi ke widget global
+  void _tampilkanPesan(String teks, {JenisNotifikasi jenis = JenisNotifikasi.info}) {
+    tampilkanNotifikasi(context, teks, jenis: jenis);
   }
 
   // ===================== Tampilan =====================
 
-    @override
-  Widget build(BuildContext context) {  // bangun struktur utama layar jadwal piket
-    return Scaffold(  // kerangka halaman utama
-      body: LayarBerheader(title: 'Jadwal Piket', builder: _isiLayar),  // tata letak standar dengan header melengkung
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: LayarBerheader(title: AppStrings.t('Jadwal Piket'), builder: _isiLayar),
     );
   }
 
-  Widget _isiLayar(double tinggiHeader) {  // susun konten layar sesuai status data
-    if (_memuat) {  // tampilkan loading saat data sedang diambil
+  Widget _isiLayar(double tinggiHeader) {
+    if (_memuat) {
       return Padding(
         padding: EdgeInsets.only(top: tinggiHeader),
-        child: const LoadingIndicator(),  // indikator memuat data
+        child: const LoadingIndicator(),
       );
     }
-    if (_galatMuat != null) {  // tampilkan tampilan galat jika muat gagal
+    if (_galatMuat != null) {
       return Padding(
         padding: EdgeInsets.only(top: tinggiHeader),
-        child: ErrorState(message: _galatMuat!, onRetry: _cobaLagi),  // tampilan error dengan tombol coba lagi
+        child: ErrorState(message: _galatMuat!, onRetry: _cobaLagi),
       );
     }
 
-    final sekarang = DateTime.now();  // ambil tanggal hari ini untuk hitung minggu
-    // Minggu: tampilkan minggu depan. Selain itu: minggu berjalan.
-    final awal = sekarang.weekday == DateTime.sunday  // hitung tanggal hari Senin acuan
+    final sekarang = DateTime.now();
+    final awal = sekarang.weekday == DateTime.sunday
         ? sekarang.day + 1
         : sekarang.day - (sekarang.weekday - 1);
-    final hariIni = sekarang.weekday == DateTime.sunday ? null : _hariApi[sekarang.weekday - 1];  // tentukan kunci hari ini untuk lencana
+    final hariIni = sekarang.weekday == DateTime.sunday ? null : _hariApi[sekarang.weekday - 1];
 
-    return RefreshIndicator(  // dukung tarik ke bawah untuk segarkan jadwal
+    return RefreshIndicator(
       color: AppColors.primary,
       edgeOffset: tinggiHeader,
-      onRefresh: () => _muat(senyap: true),  // muat ulang data secara senyap saat ditarik
-      child: ListView(  // daftar gulir berisi form dan kartu mingguan
+      onRefresh: () => _muat(senyap: true),
+      child: ListView(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, tinggiHeader + 20, 16, 28),
+        padding: EdgeInsets.fromLTRB(16, tinggiHeader + 18, 16, 28),
         children: [
-          _kartuForm(),  // tampilkan kartu formulir tambah atau ubah piket
-          const SizedBox(height: 24),
-          const Row(  // judul bagian daftar jadwal piket mingguan
+          _kartuForm(),
+          const SizedBox(height: 22),
+          Row(
             children: [
-              Icon(Icons.event_note, size: 24, color: AppColors.headerGreen),
-              SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.headerGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.event_note_rounded, size: 20, color: AppColors.headerGreen),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Jadwal Piket Mingguan Murid Minggu Ini',
-                  style: TextStyle(fontSize: 13, color: AppColors.textDark),
+                  tr('Jadwal Piket Mingguan Kelas', 'Weekly Class Duty Roster'),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+              Text(
+                '${_piket.length}/6 ${tr('hari', 'days')}',
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.headerGreen,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          for (var i = 0; i < _hariApi.length; i++)  // iterasi enam hari dari Senin sampai Sabtu
-            _kartuHari(  // tampilkan kartu jadwal untuk tiap hari
+          for (var i = 0; i < _hariApi.length; i++)
+            _kartuHari(
               i,
               DateTime(sekarang.year, sekarang.month, awal + i),
               _hariApi[i] == hariIni,
@@ -288,44 +347,70 @@ class _PiketGuruScreenState extends State<PiketGuruScreen> {  // pengelola state
     );
   }
 
-  Widget _kartuForm() {  // bangun kartu formulir tambah atau ubah jadwal piket
-    final mengubah = _diubah != null;  // cek apakah form berada di mode ubah
-    final sisa = _siswa.where((s) => !_terpilih.contains(s.idSiswa)).toList();  // saring siswa yang belum dipilih
+  Widget _kartuForm() {
+    final mengubah = _diubah != null;
+    final sisa = _siswa.where((s) => !_terpilih.contains(s.idSiswa)).toList();
 
-    return Container(  // wadah kartu form berbingkai putih
+    return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
-      child: Column(  // susun header form, input, dan tombol aksi
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(  // bagian header kartu form dengan ikon dan judul
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.cleaning_services, size: 28, color: AppColors.headerGreen),
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: (mengubah ? AppColors.primary : AppColors.headerGreen)
+                      .withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  mengubah ? Icons.edit_calendar_rounded : Icons.cleaning_services_rounded,
+                  size: 22,
+                  color: mengubah ? AppColors.primary : AppColors.headerGreen,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(  // judul form sesuai mode tambah atau ubah
-                      mengubah ? 'Ubah Jadwal Piket' : 'Tambah Jadwal Piket',
+                    Text(
+                      mengubah
+                          ? tr('Ubah Jadwal Piket', 'Edit Duty Roster')
+                          : tr('Atur Jadwal Piket', 'Set Duty Roster'),
                       style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
+                        fontFamily: 'Poppins',
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
                         color: AppColors.textDark,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Tentukan siswa piket untuk hari tertentu',
-                      style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                    Text(
+                      tr(
+                        'Pilih hari lalu tambahkan siswa petugas piket',
+                        'Select a day then add assigned students',
+                      ),
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -333,135 +418,178 @@ class _PiketGuruScreenState extends State<PiketGuruScreen> {  // pengelola state
             ],
           ),
           const SizedBox(height: 16),
-          _label('Hari'),  // label dropdown pemilihan hari piket
-          Container(  // wadah kotak berbingkai untuk dropdown hari
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: _kotak(),
-            child: DropdownButtonHideUnderline(  // sembunyikan garis bawah bawaan dropdown
-              child: DropdownButton<String>(  // dropdown pemilihan hari Senin sampai Sabtu
-                isExpanded: true,
-                value: _hari,
-                hint: const Text('Pilih Hari', style: TextStyle(fontSize: 14, color: AppColors.textHint)),
-                icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textDark),
-                style: const TextStyle(fontSize: 14, color: AppColors.textDark),
-                items: [
-                  for (var i = 0; i < _hariApi.length; i++)  // buat opsi untuk setiap hari kerja
-                    DropdownMenuItem<String>(value: _hariApi[i], child: Text(_namaHari[i])),
-                ],
-                onChanged: _menyimpan ? null : (v) => v == null ? null : _fokusHari(v),  // muat hari terpilih ke form
-              ),
-            ),
+
+          _label(tr('Hari Piket', 'Duty Day')),
+          AppDropdown<String>(
+            value: _hari,
+            hint: tr('Pilih Hari', 'Select Day'),
+            judulSheet: tr('Pilih Hari Piket', 'Select Duty Day'),
+            prefixIcon: Icons.calendar_today_rounded,
+            enabled: !_menyimpan,
+            items: [
+              for (final h in _hariApi)
+                AppDropdownItem<String>(
+                  value: h,
+                  label: DateFormatter.labelHariDariApi(h),
+                  subtitle: _cari(h) != null
+                      ? '${_cari(h)!.siswa.length} ${tr('siswa sudah terjadwal', 'students assigned')}'
+                      : tr('Belum ada jadwal', 'No roster yet'),
+                ),
+            ],
+            onChanged: (v) {
+              if (v != null) _fokusHari(v);
+            },
           ),
+
           const SizedBox(height: 16),
-          _label('Siswa Piket'),  // label pemilih siswa petugas piket
-          Container(  // wadah kotak berisi chip terpilih dan dropdown tambah
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
-            decoration: _kotak(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_terpilih.isNotEmpty)  // tampilkan deretan chip jika ada siswa terpilih
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Wrap(  // susun chip siswa agar otomatis pindah baris
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _terpilih.map(_chip).toList(),  // ubah ID siswa terpilih menjadi widget chip
-                    ),
+          Row(
+            children: [
+              _label(tr('Daftar Siswa Piket', 'Assigned Students')),
+              const Spacer(),
+              if (_terpilih.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.headerGreen.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                DropdownButtonHideUnderline(  // sembunyikan garis bawah bawaan dropdown
-                  child: DropdownButton<int>(  // dropdown untuk menambahkan siswa ke daftar
-                    isExpanded: true,
-                    value: null, // selalu menampilkan hint; pilihan masuk ke chip di atas
-                    hint: Text(
-                      sisa.isEmpty ? 'Semua murid sudah dipilih' : '+ Tambah Murid',
-                      style: const TextStyle(fontSize: 14, color: AppColors.textHint),
+                  child: Text(
+                    '${_terpilih.length} ${tr('terpilih', 'selected')}',
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.headerGreen,
                     ),
-                    icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textDark),
-                    style: const TextStyle(fontSize: 14, color: AppColors.textDark),
-                    items: sisa  // ubah sisa siswa belum dipilih menjadi opsi
-                        .map((s) => DropdownMenuItem<int>(
-                              value: s.idSiswa,
-                              child: Text(s.label, overflow: TextOverflow.ellipsis),
-                            ))
-                        .toList(),
-                    onChanged: _menyimpan  // tambahkan ID siswa terpilih ke daftar chip
-                        ? null
-                        : (v) {
-                            if (v != null) setState(() => _terpilih.add(v));  // masukkan siswa ke daftar terpilih
-                          },
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-          if (_pesan != null) ...[  // tampilkan pesan validasi atau galat bila ada
-            const SizedBox(height: 12),
-            Text(_pesan!, style: const TextStyle(fontSize: 13, color: AppColors.accentRed)),  // teks pesan kesalahan berwarna merah
-          ],
-          const SizedBox(height: 20),
-          Row(  // baris tombol aksi Batal dan Simpan
+          const SizedBox(height: 4),
+          AppDropdown<int>(
+            value: null,
+            hint: sisa.isEmpty
+                ? tr('Semua siswa sudah ditambahkan', 'All students added')
+                : tr('+ Tambah Siswa ke Daftar Piket', '+ Add Student to Roster'),
+            judulSheet: tr('Pilih Siswa Piket', 'Select Student for Duty'),
+            prefixIcon: Icons.person_add_alt_1_rounded,
+            enabled: !_menyimpan && sisa.isNotEmpty,
+            searchable: true,
+            items: [
+              for (final s in sisa)
+                AppDropdownItem<int>(
+                  value: s.idSiswa,
+                  label: s.nama,
+                  subtitle: s.nomorAbsen != null ? 'No. Absen ${s.nomorAbsen}' : null,
+                  icon: Icons.person_outline_rounded,
+                ),
+            ],
+            onChanged: (v) {
+              if (v != null && !_terpilih.contains(v)) {
+                setState(() => _terpilih.add(v));
+              }
+            },
+          ),
+
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.toggleBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: _terpilih.isEmpty
+                ? Row(
+                    children: [
+                      const Icon(Icons.group_outlined, size: 18, color: AppColors.textMuted),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr(
+                            'Belum ada siswa dipilih. Gunakan tombol di atas untuk menambah siswa.',
+                            'No students selected yet. Use the picker above to add students.',
+                          ),
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _terpilih.map(_chip).toList(),
+                  ),
+          ),
+
+          const SizedBox(height: 18),
+          Row(
             children: [
               Expanded(
                 child: SizedBox(
-                  height: 48,
-                  child: OutlinedButton(  // tombol batal untuk mereset isian form
-                    onPressed: _menyimpan ? null : _reset,  // kosongkan form saat ditekan
+                  height: 46,
+                  child: OutlinedButton(
+                    onPressed: _menyimpan ? null : _reset,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.textDark,
                       backgroundColor: AppColors.white,
                       side: const BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    child: const Text('Batal', style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text(
+                      AppStrings.t('Batal'),
+                      style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: SizedBox(
-                  height: 48,
-                  child: ElevatedButton(  // tombol utama simpan jadwal piket
-                    onPressed: _menyimpan ? null : _simpan,  // kirim jadwal piket ke server
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: _menyimpan ? null : _simpan,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor: AppColors.primary,
                       disabledForegroundColor: Colors.white,
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    child: _menyimpan  // ganti label dengan spinner saat menyimpan
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),  // indikator proses simpan
-                          )
+                    child: _menyimpan
+                        ? const LoadingIndicator.small(size: 24)
                         : Text(
-                            mengubah ? 'Simpan' : 'Simpan',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                            mengubah ? AppStrings.t('Perbarui') : AppStrings.t('Simpan'),
+                            style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700),
                           ),
                   ),
                 ),
               ),
             ],
           ),
-          if (mengubah) ...[  // tampilkan tombol hapus hanya saat mode ubah
-            const SizedBox(height: 16),
-            const Divider(height: 1, color: AppColors.border),
-            const SizedBox(height: 16),
+          if (mengubah) ...[
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(  // tombol hapus jadwal piket hari terpilih
-                onPressed: _menyimpan ? null : _hapus,  // buka konfirmasi hapus jadwal
-                icon: const Icon(Icons.delete_outline, size: 20),
-                label: const Text('Hapus Jadwal', style: TextStyle(fontWeight: FontWeight.w600)),
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: _menyimpan ? null : () => _hapus(),
+                icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                label: Text(
+                  tr('Hapus Jadwal Hari Ini', 'Delete This Day Roster'),
+                  style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600),
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.accentRed,
                   backgroundColor: AppColors.accentRed.withValues(alpha: 0.06),
-                  side: BorderSide(color: AppColors.accentRed.withValues(alpha: 0.5)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                  side: BorderSide(color: AppColors.accentRed.withValues(alpha: 0.45)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
             ),
@@ -471,29 +599,52 @@ class _PiketGuruScreenState extends State<PiketGuruScreen> {  // pengelola state
     );
   }
 
-  Widget _chip(int id) {  // bangun chip nama siswa dengan tombol hapus
-    return Container(  // wadah pil berwarna krem untuk nama siswa
-      padding: const EdgeInsets.fromLTRB(4, 2, 12, 2),
+  Widget _chip(int id) {
+    final nama = _namaSiswa(id);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 5, 8, 5),
       decoration: BoxDecoration(
-        color: const Color(0xFFE6E2D3),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(  // tombol silang untuk keluarkan siswa dari pilihan
-            borderRadius: BorderRadius.circular(12),
-            onTap: _menyimpan ? null : () => setState(() => _terpilih.remove(id)),  // hapus ID siswa dari daftar terpilih
-            child: const Padding(
-              padding: EdgeInsets.all(4),
-              child: Icon(Icons.close, size: 16, color: AppColors.textDark),
+          CircleAvatar(
+            radius: 11,
+            backgroundColor: AppColors.headerGreen.withValues(alpha: 0.14),
+            child: Text(
+              _inisial(nama),
+              style: const TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.headerGreen,
+              ),
             ),
           ),
-          Flexible(
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 165),
             child: Text(
-              _namaSiswa(id),  // tampilkan nama siswa sesuai ID
+              nama,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: AppColors.textTab),
+              style: const TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textDark,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _menyimpan ? null : () => setState(() => _terpilih.remove(id)),
+            child: const Padding(
+              padding: EdgeInsets.all(2),
+              child: Icon(Icons.close_rounded, size: 16, color: AppColors.accentRed),
             ),
           ),
         ],
@@ -501,127 +652,186 @@ class _PiketGuruScreenState extends State<PiketGuruScreen> {  // pengelola state
     );
   }
 
-  Widget _kartuHari(int i, DateTime tanggal, bool hariIni) {  // bangun satu kartu jadwal piket per hari
-    final api = _hariApi[i];  // ambil kunci hari format API
-    final p = _cari(api);  // cari data piket tersimpan untuk hari ini
-    final dikerjakan = _hari == api;  // cek apakah kartu sedang aktif di form
-    final adaSiswa = p != null && p.siswa.isNotEmpty;  // cek apakah hari sudah memiliki siswa piket
+  Widget _kartuHari(int i, DateTime tanggal, bool hariIni) {
+    final api = _hariApi[i];
+    final p = _cari(api);
+    final dikerjakan = _hari == api;
+    final adaSiswa = p != null && p.siswa.isNotEmpty;
 
-    return Container(  // wadah kartu hari dengan sorotan border aktif
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: dikerjakan ? AppColors.primary : AppColors.border,
-          width: dikerjakan ? 1.5 : 1,
+          color: dikerjakan
+              ? AppColors.primary
+              : (hariIni ? AppColors.headerGreen : AppColors.border),
+          width: (dikerjakan || hariIni) ? 1.5 : 1,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: Row(  // sejajarkan informasi jadwal dan tombol aksi
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(  // baris nama hari dan lencana hari ini
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        Text(
+                          DateFormatter.labelHariDariApi(api),
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        if (hariIni) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.headerGreen,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              AppStrings.t('Hari Ini'),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                     Text(
-                      _namaHari[i],
+                      DateFormatter.tanggalBulanTahun(tanggal),
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontFamily: 'Poppins',
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (p != null) ...[
+                IconButton(
+                  tooltip: AppStrings.t('Hapus'),
+                  onPressed: _menyimpan ? null : () => _hapus(target: p),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.accentRed),
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(width: 2),
+              ],
+              Material(
+                color: p == null
+                    ? AppColors.headerGreen.withValues(alpha: 0.12)
+                    : AppColors.primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _menyimpan
+                      ? null
+                      : () {
+                          _fokusHari(api);
+                          _keAtas();
+                        },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          p == null ? Icons.add_rounded : Icons.edit_rounded,
+                          size: 15,
+                          color: p == null ? AppColors.headerGreen : AppColors.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          p == null ? tr('Tambah', 'Add') : AppStrings.t('Ubah'),
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: p == null ? AppColors.headerGreen : AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (!adaSiswa)
+            Text(
+              tr('Belum ada siswa piket terjadwal', 'No students scheduled yet'),
+              style: const TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 12.5,
+                fontStyle: FontStyle.italic,
+                color: AppColors.textMuted,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final s in p.siswa)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppColors.toggleBg,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      s.nama,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: AppColors.textDark,
                       ),
                     ),
-                    if (hariIni) ...[  // tampilkan lencana penanda jika cocok hari ini
-                      const SizedBox(width: 8),
-                      Container(  // lencana hijau bertuliskan Hari ini
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE3F1DC),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'Hari ini',
-                          style: TextStyle(fontSize: 11, color: AppColors.success),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(  // tampilkan tanggal lengkap untuk hari tersebut
-                  '${tanggal.day} ${DateFormatter.bulanTahun(tanggal)}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 10),
-                Text(  // tampilkan daftar nama siswa atau status kosong
-                  adaSiswa ? p.namaSiswa : 'Belum ada siswa piket',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: adaSiswa ? AppColors.textDark : AppColors.textMuted,
                   ),
-                ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          InkWell(  // tombol aksi Tambah atau Ubah jadwal hari
-            borderRadius: BorderRadius.circular(6),
-            onTap: _menyimpan  // fokuskan hari ke form lalu gulir ke atas
-                ? null
-                : () {
-                    _fokusHari(api);  // muat jadwal hari ke dalam form
-                    _keAtas();  // gulir layar ke bagian form di atas
-                  },
-            child: Container(  // tampilan tombol ungu muda dengan ikon dan teks
-              constraints: const BoxConstraints(minHeight: 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFD9DDF7),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    p == null ? Icons.add : Icons.edit,
-                    size: 14,
-                    color: const Color(0xFF3B4BB8),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    p == null ? 'Tambah' : 'Ubah',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textDark),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _label(String teks) {  // widget label di atas input form
+  Widget _label(String teks) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         teks,
         style: const TextStyle(
-          fontSize: 14,
+          fontFamily: 'Poppins',
+          fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: AppColors.textHint,
+          color: AppColors.textDark,
         ),
       ),
     );
   }
-
-  BoxDecoration _kotak() => BoxDecoration(  // dekorasi kotak putih berbingkai standar
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: AppColors.border),
-      );
 }

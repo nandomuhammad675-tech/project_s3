@@ -1,51 +1,74 @@
 import 'package:flutter/material.dart';
 import 'package:si_kesa/config/theme_config.dart';
+import 'package:si_kesa/services/locale_service.dart';
 
-class SiswaBottomNav extends StatelessWidget {  // bilah navigasi bawah untuk portal siswa
-  final int currentIndex;  // indeks tab yang sedang aktif
-  final ValueChanged<int> onTap;  // callback saat salah satu tab ditekan
+/// Bilah bawah Siswa dengan gaya, warna aktif emas, indikator atas, dan ukuran ikon seragam dengan GuruBottomNav.
+class SiswaBottomNav extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
 
-  const SiswaBottomNav({  // konstruktor navigasi bawah siswa
+  const SiswaBottomNav({
     super.key,
     required this.currentIndex,
     required this.onTap,
   });
 
-  static const _items = [  // daftar pasangan ikon dan label menu bawah
+  static const _items = [
     (Icons.home_rounded, 'Home'),
     (Icons.grade_rounded, 'Nilai'),
-    (Icons.fact_check, 'Absen'),
-    (Icons.pending_actions, 'Disiplin'),
-    (Icons.person, 'Profil'),
+    (Icons.fact_check_rounded, 'Absen'),
+    (Icons.pending_actions_rounded, 'Disiplin'),
+    (Icons.person_rounded, 'Profil'),
   ];
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan bilah navigasi bawah
-    return Container(  // wadah navigasi berlatar hijau header
-      color: AppColors.headerGreen,
-      child: SafeArea(  // hindari tumpang tindih dengan area navigasi sistem
-        top: false, // ruang bawah mengikuti tombol navigasi HP
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.headerGreen,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
         child: SizedBox(
           height: 64,
           child: Row(
-            children: List.generate(_items.length, (i) {  // bangun tiap item navigasi sesuai urutan
-              final active = i == currentIndex;  // cek apakah tab ini sedang dipilih
-              final color = active ? Colors.white : Colors.white60;  // bedakan warna ikon dan teks aktif vs pasif
+            children: List.generate(_items.length, (i) {
+              final aktif = i == currentIndex;
+              final warna = aktif ? AppColors.navActive : Colors.white;
               return Expanded(
-                child: InkWell(  // area klik tab dengan efek sentuhan
-                  onTap: () => onTap(i),  // pindahkan tab aktif ke indeks i
+                child: InkWell(
+                  onTap: () => onTap(i),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(_items[i].$1, color: color, size: 26),  // ikon menu tab
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        height: 3,
+                        width: aktif ? 24 : 0,
+                        margin: const EdgeInsets.only(bottom: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.navActive,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      Icon(_items[i].$1, color: warna, size: 26),
                       const SizedBox(height: 2),
-                      Text(  // label singkat menu tab
-                        _items[i].$2,
+                      Text(
+                        AppStrings.t(_items[i].$2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
+                          fontFamily: 'Poppins',
                           fontSize: 11,
-                          fontWeight:
-                              active ? FontWeight.w600 : FontWeight.w400,
-                          color: color,
+                          fontWeight: aktif ? FontWeight.w600 : FontWeight.w400,
+                          color: warna,
                         ),
                       ),
                     ],

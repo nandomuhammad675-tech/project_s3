@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:si_kesa/config/theme_config.dart';
+import 'package:si_kesa/models/absensi_model.dart';
 import 'package:si_kesa/models/guru_model.dart';
+import 'package:si_kesa/services/absensi_service.dart';
 import 'package:si_kesa/services/api_client.dart';
 import 'package:si_kesa/services/guru_service.dart';
+import 'package:si_kesa/services/locale_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
+import 'package:si_kesa/utils/date_formatter.dart';
 import 'package:si_kesa/utils/ui_helper.dart';
 import 'package:si_kesa/widgets/app_header.dart';
 import 'package:si_kesa/widgets/error_state.dart';
@@ -58,13 +63,38 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
     _MenuGuru('Jadwal Mengajar', 'Jadwal Lintas Kelas', Icons.calendar_month, AppColors.headerGreen),
   ];
 
-  late Future<GuruModel> _guru = GuruService.me();
+  late Future<GuruModel> _guru = _ambilGuruDanNotif();
   int _versi = 0; // naik tiap penyegaran agar kartu jadwal memuat ulang datanya
+
+  Future<GuruModel> _ambilGuruDanNotif() async {
+    final g = await GuruService.me();
+    _sinkronNotifHarian(g);
+    return g;
+  }
+
+  Future<void> _sinkronNotifHarian(GuruModel g) async {
+    if (!g.isWaliKelas || !g.adaKelas) return;
+    try {
+      final st = await AbsensiService.statusHariIni();
+      if (st == StatusAbsensiHari.belum) {
+        final hariIso = DateFormatter.iso(DateTime.now());
+        await NotifikasiAppService.instance.kirim(
+          judul: tr('Pengingat Absensi Hari Ini', "Today's Attendance Reminder"),
+          pesan: tr(
+            'Absensi Kelas ${g.kelas!.nama} untuk ${DateFormatter.lengkap(DateTime.now())} belum diisi.',
+            'Attendance for Class ${g.kelas!.nama} on ${DateFormatter.lengkap(DateTime.now())} has not been filled yet.',
+          ),
+          kategori: 'absensi',
+          kunciUnik: 'pengingat_absen_guru_$hariIso',
+        );
+      }
+    } catch (_) {}
+  }
 
   /// Muat ulang semua (tarik layar ke bawah, atau tombol Coba Lagi).
   Future<void> _muat() async {
     setState(() {
-      _guru = GuruService.me();
+      _guru = _ambilGuruDanNotif();
       _versi++;
     });
     try {
@@ -82,49 +112,35 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
     }
     if (nama == 'Jadwal') {
       // Tombol "Lihat Semua" pada kartu Jadwal Hari Ini di Beranda.
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const JadwalHariIniGuruScreen()),
-      );
+      Navigator.of(context).push(buatRuteHalaman(const JadwalHariIniGuruScreen()));
       return;
     }
     if (nama == 'Rekap Nilai') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const RekapSeluruhSiswaScreen()),
-      );
+      Navigator.of(context).push(buatRuteHalaman(const RekapSeluruhSiswaScreen()));
       return;
     }
-          if (nama == 'Input Nilai') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const InputNilaiGuruScreen()),
-      );
+    if (nama == 'Input Nilai') {
+      Navigator.of(context).push(buatRuteHalaman(const InputNilaiGuruScreen()));
       return;
     }
     if (nama == 'Absensi Harian') {
       GuruShellScope.pindahTab(context, 2); // tab Absen
       return;
     }
-       if (nama == 'Riwayat Absen') {
-     Navigator.of(context).push(
-       MaterialPageRoute(builder: (_) => const RiwayatAbsenGuruScreen()),
-     );
-     return;
-   }
+    if (nama == 'Riwayat Absen') {
+      Navigator.of(context).push(buatRuteHalaman(const RiwayatAbsenGuruScreen()));
+      return;
+    }
     if (nama == 'Kedisiplinan') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const DisiplinGuruScreen()),
-      );
+      Navigator.of(context).push(buatRuteHalaman(const DisiplinGuruScreen()));
       return;
     }
     if (nama == 'Rekap Kedisiplinan') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const RekapDisiplinGuruScreen()),
-      );
+      Navigator.of(context).push(buatRuteHalaman(const RekapDisiplinGuruScreen()));
       return;
     }
     if (nama == 'Jadwal Piket') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const PiketGuruScreen()),
-      );
+      Navigator.of(context).push(buatRuteHalaman(const PiketGuruScreen()));
       return;
     }
     tampilkanBelumTersedia(context, nama);
@@ -273,8 +289,10 @@ class _GuruDashboardScreenState extends State<GuruDashboardScreen> {
       children: [
         if (aktif) ...[
           _BannerKonteksGuru(
-            judul: 'Wali Kelas ${guru.kelas!.nama}',
-            subjudul: taTeks,
+            judul: '${AppStrings.t('Wali Kelas')} ${guru.kelas!.nama}',
+            subjudul: guru.kelas!.jumlahSiswaAktif != null
+                ? '${guru.kelas!.jumlahSiswaAktif} ${tr('siswa aktif', 'active students')} · $taTeks'
+                : taTeks,
             ikon: Icons.school_outlined,
           ),
           const SizedBox(height: 16),

@@ -1,31 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/screens/auth/login_screen.dart';
 import 'package:si_kesa/screens/splash/splash_screen.dart';
 import 'package:si_kesa/services/api_client.dart';
 import 'package:si_kesa/services/auth_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
 import 'package:si_kesa/widgets/notifikasi.dart';
 
-final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>(); // Kunci navigasi global agar bisa redirect ke Login dari luar Widget
-final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>(); // Kunci tampilkan SnackBar notifikasi secara global
-bool _sesiBerakhirDiproses = false; // Flag cegah redirect 401 berjalan berulang bersamaan
+final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
+bool _sesiBerakhirDiproses = false;
 
 /// Server membalas 401 pada request ber-token (token habis, atau siswa tidak lagi aktif):
 /// hapus token lokal lalu kembali ke layar login (KONTRAK_API.md bagian 0).
-Future<void> _sesiBerakhir() async { // Callback global otomatis saat API membalas 401 Unauthorized
-  if (_sesiBerakhirDiproses) return; // Abaikan jika proses logout 401 sedang berjalan
+Future<void> _sesiBerakhir() async {
+  if (_sesiBerakhirDiproses) return;
   _sesiBerakhirDiproses = true;
   try {
-    await AuthService.keluar(); // 1. Hapus token JWT dari FlutterSecureStorage
-    _navigatorKey.currentState?.pushAndRemoveUntil( // 2. Bersihkan seluruh riwayat layar & lempar ke LoginScreen
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    await AuthService.keluar();
+    _navigatorKey.currentState?.pushAndRemoveUntil(
+      buatRuteHalaman(const LoginScreen()),
       (route) => false,
     );
-    final messenger = _messengerKey.currentState; // 3. Tampilkan pesan peringatan di bawah layar
+    final messenger = _messengerKey.currentState;
     if (messenger != null) {
       tampilkanNotifikasiDi(
         messenger,
-        'Sesi berakhir. Silakan masuk lagi.',
+        'Sesi Anda telah berakhir. Silakan masuk kembali.',
         jenis: JenisNotifikasi.peringatan,
       );
     }
@@ -34,25 +36,59 @@ Future<void> _sesiBerakhir() async { // Callback global otomatis saat API membal
   }
 }
 
-void main() { // Pintu masuk pertama aplikasi Flutter saat dijalankan
-  WidgetsFlutterBinding.ensureInitialized(); // Wajib sebelum mengakses storage/plugin native
-  ApiClient.instance.tokenProvider = AuthService.token; // Hubungkan ApiClient agar otomatis mengambil token JWT aktif
-  ApiClient.instance.onUnauthorized = _sesiBerakhir; // Hubungkan handler otomatis jika server balas 401
-  runApp(const SiKesaApp()); // Jalankan root widget aplikasi
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(AppTheme.statusBarStyle);
+  pasangNavigatorNotifikasi(_navigatorKey);
+  NotifikasiAppService.instance.mintaIzinSistem();
+  ApiClient.instance.tokenProvider = AuthService.token;
+  ApiClient.instance.onUnauthorized = _sesiBerakhir;
+  runApp(const SiKesaApp());
 }
 
-class SiKesaApp extends StatelessWidget { // Widget utama aplikasi SI-KESA
+class SiKesaApp extends StatelessWidget {
   const SiKesaApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SI-KESA', // Nama aplikasi
-      debugShowCheckedModeBanner: false, // Sembunyikan pita merah "DEBUG" di pojok kanan atas
-      theme: AppTheme.light, // Pakai tema & palet warna dari config/theme_config.dart
-      navigatorKey: _navigatorKey, // Pasang kunci navigator global
-      scaffoldMessengerKey: _messengerKey, // Pasang kunci notifikasi global
-      home: const SplashScreen(), // Layar pertama: cek sesi token lalu arahkan ke Login / Guru / Wali
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.statusBarStyle,
+      child: MaterialApp(
+        title: 'SI-KESA',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        navigatorKey: _navigatorKey,
+        scaffoldMessengerKey: _messengerKey,
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          final bottomInset = mq.viewPadding.bottom;
+          if (bottomInset <= 0 || child == null) {
+            return child ?? const SizedBox.shrink();
+          }
+          final adjustedKeyboard =
+              (mq.viewInsets.bottom - bottomInset).clamp(0.0, double.infinity);
+          return Column(
+            children: [
+              Expanded(
+                child: MediaQuery(
+                  data: mq.copyWith(
+                    padding: mq.padding.copyWith(bottom: 0),
+                    viewPadding: mq.viewPadding.copyWith(bottom: 0),
+                    viewInsets: mq.viewInsets.copyWith(bottom: adjustedKeyboard),
+                  ),
+                  child: child,
+                ),
+              ),
+              Container(
+                height: bottomInset,
+                width: double.infinity,
+                color: Colors.black,
+              ),
+            ],
+          );
+        },
+        home: const SplashScreen(),
+      ),
     );
   }
 }

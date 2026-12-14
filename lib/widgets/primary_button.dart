@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:si_kesa/config/theme_config.dart';
+import 'package:si_kesa/widgets/loading_indicator.dart';
 
 class PrimaryButton extends StatelessWidget {  // tombol aksi utama selebar layar dengan state loading
   final String label;  // teks yang ditampilkan di dalam tombol
@@ -15,6 +16,7 @@ class PrimaryButton extends StatelessWidget {  // tombol aksi utama selebar laya
 
   @override
   Widget build(BuildContext context) {  // bangun tampilan tombol utama
+    final nonaktif = !loading && onPressed == null;
     return SizedBox(  // atur ukuran tombol penuh horizontal dengan tinggi tetap
       width: double.infinity,
       height: 52,
@@ -23,25 +25,21 @@ class PrimaryButton extends StatelessWidget {  // tombol aksi utama selebar laya
         style: ElevatedButton.styleFrom(  // atur warna dan bentuk tombol utama
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.primary,
+          disabledBackgroundColor: nonaktif
+              ? AppColors.primary.withValues(alpha: 0.5)
+              : AppColors.primary,
           disabledForegroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(12),
           ),
         ),
-        child: loading  // tampilkan spinner jika loading, atau teks label
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(  // indikator loading putih di tengah tombol
-                  strokeWidth: 2.5,
-                  color: Colors.white,
-                ),
-              )
+        child: loading  // tampilkan logo loader SI-KESA saat loading
+            ? const LoadingIndicator.small(size: 28)
             : Text(  // teks label tombol saat tidak loading
                 label,
                 style: const TextStyle(
+                  fontFamily: 'Poppins',
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),

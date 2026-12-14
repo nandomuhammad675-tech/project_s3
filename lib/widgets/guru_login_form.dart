@@ -1,140 +1,283 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:si_kesa/config/theme_config.dart';
 import 'package:si_kesa/screens/guru/guru_main_screen.dart';
-import 'package:si_kesa/services/api_client.dart';
 import 'package:si_kesa/services/auth_service.dart';
+import 'package:si_kesa/services/locale_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
 import 'package:si_kesa/widgets/app_text_field.dart';
+import 'package:si_kesa/widgets/notifikasi.dart';
 import 'package:si_kesa/widgets/primary_button.dart';
 
-class GuruLoginForm extends StatefulWidget {  // formulir masuk khusus pengguna dengan peran guru
-  const GuruLoginForm({super.key});  // konstruktor formulir masuk guru
+class GuruLoginForm extends StatefulWidget {
+  const GuruLoginForm({super.key});
 
   @override
-  State<GuruLoginForm> createState() => _GuruLoginFormState();  // buat state pengelola input dan proses login
+  State<GuruLoginForm> createState() => _GuruLoginFormState();
 }
 
-class _GuruLoginFormState extends State<GuruLoginForm> {  // state pengelola autentikasi formulir guru
-  final _usernameC = TextEditingController();  // controller input NIP atau username guru
-  final _passwordC = TextEditingController();  // controller input kata sandi guru
-  bool _loading = false;  // penanda proses login sedang berjalan
-  String? _pesan;  // pesan validasi atau kesalahan login
-
-  // Tombol aktif hanya jika username dan password terisi dan tidak sedang memproses
+class _GuruLoginFormState extends State<GuruLoginForm> {
+  final _usernameC = TextEditingController();
+  final _passwordC = TextEditingController();
+  bool _loading = false;
+  int _sisaKunci = 0;
+  Timer? _timerKunci;
 
   @override
-  void initState() {  // inisialisasi awal saat formulir ditampilkan
+  void initState() {
     super.initState();
-    _isiDariTersimpan();  // muat kredensial tersimpan jika pernah login
+    _isiDariTersimpan();
+    _cekKunci();
   }
 
-  /// Isi otomatis username & sandi dari login Guru sebelumnya.
-  Future<void> _isiDariTersimpan() async {  // isi kolom otomatis dari penyimpanan lokal
-    final akun = await AuthService.bacaAkunGuru();  // baca akun guru terakhir dari storage
-    if (akun == null || !mounted) return;  // hentikan jika belum ada data atau layar hilang
-    // Jangan menimpa kalau pengguna sudah keburu mengetik.
-    if (_usernameC.text.isEmpty) _usernameC.text = akun.username;  // isi username jika kolom masih kosong
-    if (_passwordC.text.isEmpty) _passwordC.text = akun.password;  // isi sandi jika kolom masih kosong
+  Future<void> _cekKunci() async {
+    final sisa = await AuthService.sisaDetikKunci(Peran.guru);
+    if (!mounted) return;
+    if (sisa > 0) _mulaiHitungMundur(sisa);
+  }
+
+  void _mulaiHitungMundur(int detik) {
+    _timerKunci?.cancel();
+    setState(() => _sisaKunci = detik);
+    _timerKunci = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_sisaKunci <= 1) {
+        t.cancel();
+        AuthService.resetGagalLogin(Peran.guru);
+        setState(() => _sisaKunci = 0);
+      } else {
+        setState(() => _sisaKunci--);
+      }
+    });
+  }
+
+  Future<void> _isiDariTersimpan() async {
+    final akun = await AuthService.bacaAkunGuru();
+    if (akun == null || !mounted) return;
+    if (_usernameC.text.isEmpty) _usernameC.text = akun.username;
+    if (_passwordC.text.isEmpty) _passwordC.text = akun.password;
   }
 
   @override
-  void dispose() {  // bersihkan controller saat widget dihapus
-    _usernameC.dispose();  // bebaskan memori controller username
-    _passwordC.dispose();  // bebaskan memori controller kata sandi
+  void dispose() {
+    _timerKunci?.cancel();
+    _usernameC.dispose();
+    _passwordC.dispose();
     super.dispose();
   }
 
-    Future<void> _submit() async {  // validasi input dan kirim permintaan login guru
-    if (_loading) return; // cegah ketukan ganda
+  void _notif(
+    String pesan, {
+    JenisNotifikasi jenis = JenisNotifikasi.peringatan,
+    String? judul,
+    Duration? durasi,
+  }) {
+    if (!mounted) return;
+    tampilkanNotifikasi(
+      context,
+      pesan,
+      jenis: jenis,
+      judul: judul,
+      durasi: durasi,
+    );
+  }
 
-    final username = _usernameC.text.trim();  // bersihkan spasi di awal dan akhir username
-    final sandi = _passwordC.text;  // ambil teks kata sandi apa adanya
-    if (username.isEmpty && sandi.isEmpty) {  // tolak jika kedua kolom masih kosong
-      setState(() => _pesan = 'NIP/Username dan kata sandi Silakan isi dulu.');  // tampilkan pesan agar kedua kolom diisi
-      return;
-    }
-    if (username.isEmpty) {  // tolak jika username belum diisi
-      setState(() => _pesan = 'NIP/Username belum diisi. Silakan isi dulu ya.');  // tampilkan pesan peringatan kolom username
-      return;
-    }
-    if (sandi.isEmpty) {  // tolak jika kata sandi belum diisi
-      setState(() => _pesan = 'Kata sandi belum diisi. Silakan isi dulu ya.');  // tampilkan pesan peringatan kolom sandi
+  Future<void> _submit() async {
+    if (_loading) return;
+
+    // Cek batas percobaan login 5x
+    if (_sisaKunci > 0) {
+      _notif(
+        tr(
+          'Anda terlalu sering salah memasukkan data login (maks. 5 kali). Tunggu $_sisaKunci detik lagi.',
+          'Too many failed login attempts (max 5). Please wait $_sisaKunci seconds.',
+        ),
+        jenis: JenisNotifikasi.peringatan,
+        judul: tr('Login Dibatasi Sementara', 'Login Temporarily Locked'),
+        durasi: const Duration(seconds: 4),
+      );
       return;
     }
 
-    setState(() {  // aktifkan loading dan hapus pesan kesalahan lama
-      _loading = true;
-      _pesan = null;
-    });
-    try {  // jalankan autentikasi ke server API
-      await AuthService.loginGuru(username, sandi);  // kirim kredensial guru untuk verifikasi login
-      await AuthService.simpanAkunGuru(username, sandi); // hanya disimpan kalau login berhasil
-      if (!mounted) return;  // batal navigasi jika layar sudah tertutup
-      Navigator.of(context).pushAndRemoveUntil(  // pindah ke halaman utama dan hapus riwayat rute
-        MaterialPageRoute(builder: (_) => const GuruMainScreen()),
+    final username = _usernameC.text.trim();
+    final sandi = _passwordC.text;
+
+    // Validasi simetris field kosong (Poin #6)
+    if (username.isEmpty && sandi.isEmpty) {
+      _notif(
+        tr(
+          'NIP/Username dan kata sandi belum diisi. Silakan isi keduanya terlebih dahulu.',
+          'NIP/Username and password are empty. Please fill in both fields first.',
+        ),
+        judul: tr('Form Belum Lengkap', 'Incomplete Form'),
+      );
+      return;
+    }
+    if (username.isEmpty) {
+      _notif(
+        tr(
+          'NIP/Username belum diisi. Silakan isi NIP/Username terlebih dahulu.',
+          'NIP/Username is empty. Please enter your NIP/Username first.',
+        ),
+        judul: tr('NIP/Username Kosong', 'NIP/Username Required'),
+      );
+      return;
+    }
+    if (sandi.isEmpty) {
+      _notif(
+        tr(
+          'Kata sandi belum diisi. Silakan isi kata sandi terlebih dahulu.',
+          'Password is empty. Please enter your password first.',
+        ),
+        judul: tr('Kata Sandi Kosong', 'Password Required'),
+      );
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      await AuthService.loginGuru(username, sandi);
+      await AuthService.simpanAkunGuru(username, sandi);
+      await NotifikasiAppService.instance.muatUntuk(Peran.guru);
+      if (!mounted) return;
+      tampilkanNotifikasi(
+        context,
+        tr('Berhasil masuk ke portal Guru.', 'Successfully signed in to Teacher portal.'),
+        jenis: JenisNotifikasi.berhasil,
+        durasi: const Duration(seconds: 2),
+      );
+      Navigator.of(context).pushAndRemoveUntil(
+        buatRuteHalaman(const GuruMainScreen()),
         (route) => false,
       );
-    } catch (e) {  // tangani kegagalan autentikasi atau jaringan
-      if (!mounted) return;  // batal ubah state jika layar sudah tidak aktif
-      _passwordC.clear(); // sesuai dokumen: gagal -> kosongkan password
-      setState(() {  // hentikan loading dan tampilkan pesan galat
-        _loading = false;
-        _pesan = pesanDariError(e);
-      });
+    } catch (e) {
+      if (!mounted) return;
+      _passwordC.clear();
+      setState(() => _loading = false);
+
+      final info = AuthService.klasifikasiErrorLoginGuru(e);
+      if (info.hitungGagal) {
+        final status = await AuthService.catatGagalLogin(Peran.guru);
+        if (!mounted) return;
+        if (status.terkunci) {
+          _mulaiHitungMundur(status.sisaDetik);
+          _notif(
+            tr(
+              'Anda telah memasukkan data login yang salah sebanyak ${AuthService.maksPercobaanLogin} kali berturut-turut. Silakan tunggu ${status.sisaDetik} detik sebelum mencoba lagi.',
+              'You have entered wrong login details ${AuthService.maksPercobaanLogin} times in a row. Please wait ${status.sisaDetik} seconds before trying again.',
+            ),
+            jenis: JenisNotifikasi.peringatan,
+            judul: tr('Batas Percobaan Tercapai (5/5)', 'Attempt Limit Reached (5/5)'),
+            durasi: const Duration(seconds: 5),
+          );
+          return;
+        }
+        final sisa = AuthService.maksPercobaanLogin - status.percobaan;
+        final pesanTambahan = sisa <= 2
+            ? '\n${tr('Sisa percobaan: $sisa kali lagi.', 'Remaining attempts: $sisa left.')}'
+            : '';
+        _notif(
+          '${info.pesan}$pesanTambahan',
+          jenis: info.jenis,
+          judul: info.judul,
+          durasi: const Duration(seconds: 4),
+        );
+      } else {
+        _notif(
+          info.pesan,
+          jenis: info.jenis,
+          judul: info.judul,
+          durasi: const Duration(seconds: 4),
+        );
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) {  // bangun susunan elemen formulir masuk guru
-    return Column(  // susun judul, input, pesan, dan tombol vertikal
+  Widget build(BuildContext context) {
+    final terkunci = _sisaKunci > 0;
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(  // judul formulir login guru
-          'Masuk ke akun Guru',
+        Text(
+          tr('Masuk ke Akun Guru', 'Sign In to Teacher Account'),
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
+            fontFamily: 'Poppins',
             fontSize: 20,
             fontWeight: FontWeight.w600,
             color: AppColors.textDark,
           ),
         ),
-        const SizedBox(height: 28),
-        AppTextField(  // kolom input NIP atau username
-          label: 'NIP/Username',
-          hint: 'Masukkan NIP atau Username',
+        const SizedBox(height: 24),
+        AppTextField(
+          label: AppStrings.t('NIP / Username'),
+          hint: AppStrings.t('Masukkan NIP atau Username'),
           controller: _usernameC,
-          enabled: !_loading,
-          onChanged: (_) => setState(() => _pesan = null),  // hapus pesan galat saat pengguna mengetik
+          enabled: !_loading && !terkunci,
         ),
-        const SizedBox(height: 20),
-        AppTextField(  // kolom input kata sandi tersembunyi
-          label: 'Kata Sandi',
-          hint: 'Masukkan Kata Sandi',
+        const SizedBox(height: 18),
+        AppTextField(
+          label: AppStrings.t('Kata Sandi'),
+          hint: AppStrings.t('Masukkan Kata Sandi'),
           controller: _passwordC,
           isPassword: true,
-          enabled: !_loading,
-          onChanged: (_) => setState(() => _pesan = null),  // hapus pesan galat saat sandi diubah
+          enabled: !_loading && !terkunci,
         ),
-        const SizedBox(height: 12),
-        if (_pesan != null)  // tampilkan pesan galat jika validasi gagal
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              _pesan!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: Color(0xFFD32F2F)),
+        if (terkunci) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF4E5),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.lock_clock_rounded, size: 20, color: Color(0xFFD97706)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    tr(
+                      'Percobaan gagal mencapai batas 5 kali. Coba lagi dalam $_sisaKunci detik.',
+                      'Failed attempts reached limit (5x). Try again in $_sisaKunci seconds.',
+                    ),
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        const SizedBox(height: 44),
-        PrimaryButton(  // tombol utama untuk mengirimkan formulir masuk
-          label: 'Masuk',
+        ],
+        const SizedBox(height: 36),
+        PrimaryButton(
+          label: terkunci
+              ? tr('Tunggu ($_sisaKunci dtk)', 'Wait (${_sisaKunci}s)')
+              : AppStrings.t('Masuk'),
           loading: _loading,
-          onPressed: _submit,
+          onPressed: terkunci ? null : _submit,
         ),
-        const SizedBox(height: 32),
-        const Text(  // catatan bantuan bila guru lupa kredensial
-          'Hubungi admin sekolah jika lupa akun',
+        const SizedBox(height: 28),
+        Text(
+          tr(
+            'Hubungi admin sekolah jika lupa akun atau akun dinonaktifkan',
+            'Contact school admin if you forgot your account or it was deactivated',
+          ),
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          style: const TextStyle(
+            fontFamily: 'Poppins',
+            fontSize: 12,
+            color: AppColors.textMuted,
+          ),
         ),
         const SizedBox(height: 24),
       ],

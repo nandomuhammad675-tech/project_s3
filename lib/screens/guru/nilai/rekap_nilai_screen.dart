@@ -7,6 +7,7 @@ import 'package:si_kesa/screens/guru/nilai/detail_rekap_nilai_screen.dart';
 import 'package:si_kesa/services/api_client.dart';
 import 'package:si_kesa/services/disiplin_service.dart';
 import 'package:si_kesa/services/guru_service.dart';
+import 'package:si_kesa/widgets/app_dropdown.dart';
 import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
@@ -158,31 +159,22 @@ class _RekapNilaiGuruScreenState extends State<RekapNilaiGuruScreen> {
           ),
           if (isGuruMapel && _guru!.kelasAjar.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  isExpanded: true,
-                  value: _idKelas,
-                  icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textDark),
-                  style: const TextStyle(fontSize: 13, color: AppColors.textDark, fontFamily: 'Poppins'),
-                  items: [
-                    for (final k in _guru!.kelasAjar)
-                      DropdownMenuItem<int>(
-                        value: k.id,
-                        child: Text('Kelas ${k.nama} (${k.jumlahSiswa} siswa)'),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) _gantiKelas(v);
-                  },
-                ),
-              ),
+            AppDropdown<int>(
+              value: _idKelas,
+              hint: 'Pilih Kelas',
+              judulSheet: 'Pilih Kelas',
+              prefixIcon: Icons.class_outlined,
+              items: [
+                for (final k in _guru!.kelasAjar)
+                  AppDropdownItem<int>(
+                    value: k.id,
+                    label: 'Kelas ${k.nama}',
+                    subtitle: '${k.jumlahSiswa} siswa aktif',
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) _gantiKelas(v);
+              },
             ),
           ],
           const SizedBox(height: 12),

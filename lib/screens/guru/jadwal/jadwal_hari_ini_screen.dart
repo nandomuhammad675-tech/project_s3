@@ -7,15 +7,16 @@ import 'package:si_kesa/models/jadwal_model.dart';
 import 'package:si_kesa/services/api_client.dart';
 import 'package:si_kesa/services/guru_service.dart';
 import 'package:si_kesa/services/jadwal_service.dart';
+import 'package:si_kesa/services/locale_service.dart';
 import 'package:si_kesa/utils/date_formatter.dart';
+import 'package:si_kesa/widgets/app_calendar_dialog.dart';
 import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
 import 'package:si_kesa/widgets/loading_indicator.dart';
 import 'package:si_kesa/widgets/status_jadwal_chip.dart';
 
-/// Semua jadwal pada satu tanggal (bawaan hari ini). Panah kiri/kanan atau ketuk tanggal untuk pindah hari.
-/// Hanya baca; mendukung Guru Kelas (dengan slot JP & istirahat) dan Guru Mapel (lintas kelas).
+/// Semua jadwal pada satu tanggal (bawaan hari ini). Kalender kustom Bahasa Indonesia tanpa batas tahun.
 class JadwalHariIniGuruScreen extends StatefulWidget {
   const JadwalHariIniGuruScreen({super.key});
 
@@ -83,14 +84,21 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
     setState(() => _tanggal = DateTime(_tanggal.year, _tanggal.month, _tanggal.day + hari));
   }
 
+  void _kembaliHariIni() {
+    final n = DateTime.now();
+    setState(() => _tanggal = DateTime(n.year, n.month, n.day));
+  }
+
   Future<void> _pilihTanggal() async {
-    final d = await showDatePicker(
-      context: context,
+    // Tanpa batas tahun maksimal agar kalender berlaku selamanya (Poin #18 & #20)
+    final d = await tampilkanKalenderAplikasi(
+      context,
       initialDate: _tanggal,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
+      judul: tr('Pilih Tanggal Jadwal', 'Select Schedule Date'),
     );
-    if (d != null) setState(() => _tanggal = DateTime(d.year, d.month, d.day));
+    if (d != null && mounted) {
+      setState(() => _tanggal = DateTime(d.year, d.month, d.day));
+    }
   }
 
   bool get _hariIni {
@@ -113,7 +121,7 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: LayarBerheader(title: 'Jadwal Hari Ini', builder: _isiLayar),
+      body: LayarBerheader(title: AppStrings.t('Jadwal Hari Ini'), builder: _isiLayar),
     );
   }
 
@@ -136,46 +144,136 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
 
   Widget _kartuTanggal() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
-        boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(color: AppColors.headerGreen, borderRadius: BorderRadius.circular(6)),
-            child: const Icon(Icons.calendar_month, color: Colors.white, size: 18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: InkWell(
-              onTap: _pilihTanggal,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Text(
-                  DateFormatter.lengkap(_tanggal),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _TombolGeserHari(
+                icon: Icons.chevron_left_rounded,
+                tooltip: tr('Hari sebelumnya', 'Previous day'),
+                onTap: () => _geser(-1),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Material(
+                  color: AppColors.toggleBg,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: _pilihTanggal,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: AppColors.headerGreen,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.calendar_month_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  DateFormatter.lengkap(_tanggal),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: 'Poppins',
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                                Text(
+                                  tr('Ketuk untuk buka kalender', 'Tap to open calendar'),
+                                  style: const TextStyle(
+                                    fontFamily: 'Poppins',
+                                    fontSize: 10.5,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 20,
+                            color: AppColors.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _TombolGeserHari(
+                icon: Icons.chevron_right_rounded,
+                tooltip: tr('Hari berikutnya', 'Next day'),
+                onTap: () => _geser(1),
+              ),
+            ],
+          ),
+          if (!_hariIni) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                onTap: _kembaliHariIni,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.headerGreen.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.today_rounded, size: 14, color: AppColors.headerGreen),
+                      const SizedBox(width: 5),
+                      Text(
+                        tr('Kembali ke Hari Ini', 'Back to Today'),
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.headerGreen,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Hari sebelumnya',
-            onPressed: () => _geser(-1),
-            icon: const Icon(Icons.chevron_left, color: AppColors.textDark),
-          ),
-          IconButton(
-            tooltip: 'Hari berikutnya',
-            onPressed: () => _geser(1),
-            icon: const Icon(Icons.chevron_right, color: AppColors.textDark),
-          ),
+          ],
         ],
       ),
     );
@@ -190,25 +288,49 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
     }
     if (_guru == null || !_guru!.bisaMengajar) {
       final pesan = _guru?.isGuruMapel == true
-          ? 'Mata pelajaran yang Anda ampu belum dikonfigurasi oleh Admin.'
-          : 'Anda belum memiliki jadwal mengajar pada tahun ajaran aktif. Hubungi Admin.';
+          ? tr(
+              'Mata pelajaran yang Anda ampu belum dikonfigurasi oleh Admin.',
+              'Your assigned subjects have not been configured by the Admin.',
+            )
+          : tr(
+              'Anda belum memiliki jadwal mengajar pada tahun ajaran aktif. Hubungi Admin.',
+              'You do not have a teaching schedule for the active school year.',
+            );
       return [EmptyState(message: pesan, icon: Icons.info_outline)];
     }
     if (_tanggal.weekday == DateTime.sunday) {
-      return const [EmptyState(message: 'Hari Minggu libur.', icon: Icons.beach_access_outlined)];
+      return [
+        EmptyState(
+          message: tr('Hari Minggu libur.', 'Sunday is a holiday.'),
+          icon: Icons.beach_access_outlined,
+        ),
+      ];
     }
     final data = _dataHari;
     if (data.isEmpty) {
-      return const [
-        EmptyState(message: 'Tidak ada jadwal pelajaran pada tanggal ini.', icon: Icons.event_busy),
+      return [
+        EmptyState(
+          message: tr(
+            'Tidak ada jadwal pelajaran pada tanggal ini.',
+            'No class schedule on this date.',
+          ),
+          icon: Icons.event_busy,
+        ),
       ];
     }
     final sekarang = DateTime.now();
     final isGuruMapel = _guru!.isGuruMapel;
     final daftarWidget = <Widget>[
       Text(
-        'Semua Jadwal ${_hariIni ? 'Hari Ini' : 'Hari Itu'} (${data.length})',
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+        _hariIni
+            ? tr('Semua Jadwal Hari Ini (${data.length})', "All Today's Schedule (${data.length})")
+            : tr('Semua Jadwal Hari Itu (${data.length})', 'All Schedule on This Day (${data.length})'),
+        style: const TextStyle(
+          fontFamily: 'Poppins',
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textDark,
+        ),
       ),
       const SizedBox(height: 10),
     ];
@@ -244,7 +366,7 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: const Color(0xFFFFF8E1),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.4)),
       ),
       child: Row(
@@ -254,12 +376,22 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
           Expanded(
             child: Text(
               slot.namaSlot,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.accentOrange),
+              style: const TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.accentOrange,
+              ),
             ),
           ),
           Text(
             slot.rentangJam,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.accentOrange),
+            style: const TextStyle(
+              fontFamily: 'Poppins',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.accentOrange,
+            ),
           ),
         ],
       ),
@@ -271,10 +403,10 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
     final kls = j.namaKelas.isNotEmpty ? j.namaKelas : (_guru?.kelas?.nama ?? '');
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
         boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))],
       ),
@@ -283,25 +415,39 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.access_time_filled, size: 18, color: AppColors.textDark),
+              const Icon(Icons.access_time_filled, size: 17, color: AppColors.headerGreen),
               const SizedBox(width: 6),
-              if (j.namaSlot != null && j.namaSlot!.isNotEmpty) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: AppColors.headerGreen.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    j.namaSlot!,
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.headerGreen),
+              if (j.labelTampilSlot != null) ...[
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.headerGreen.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      j.labelTampilSlot!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.headerGreen,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
               ],
               Text(
                 j.rentangJam,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textDark),
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textDark,
+                ),
               ),
             ],
           ),
@@ -314,14 +460,23 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isGuruMapel ? 'Kelas $kls' : j.mapel,
+                      isGuruMapel ? '${tr('Kelas', 'Class')} $kls' : j.mapel,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
                     ),
                     Text(
-                      isGuruMapel ? j.mapel : 'Kelas $kls',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textDark),
+                      isGuruMapel ? j.mapel : '${tr('Kelas', 'Class')} $kls',
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                     if (!isGuruMapel && j.isGuruMapel)
                       Padding(
@@ -331,6 +486,7 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
                               ? 'Guru Mapel: ${j.namaGuru}'
                               : 'Diampu Guru Mapel',
                           style: const TextStyle(
+                            fontFamily: 'Poppins',
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.accentBlue,
@@ -342,7 +498,11 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
                         j.keterangan!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
                       ),
                   ],
                 ),
@@ -352,6 +512,42 @@ class _JadwalHariIniGuruScreenState extends State<JadwalHariIniGuruScreen> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TombolGeserHari extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _TombolGeserHari({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: AppColors.toggleBg,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 38,
+            height: 44,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Icon(icon, color: AppColors.textDark, size: 22),
+          ),
+        ),
       ),
     );
   }

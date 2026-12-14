@@ -440,11 +440,7 @@ class _DetailRekapNilaiScreenState extends State<DetailRekapNilaiScreen> {
           height: 50,
           alignment: Alignment.center,
           child: _mengunduh
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                )
+              ? const LoadingIndicator.small(size: 24)
               : const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

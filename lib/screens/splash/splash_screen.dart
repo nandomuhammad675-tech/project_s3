@@ -4,134 +4,153 @@ import 'package:si_kesa/screens/auth/login_screen.dart';
 import 'package:si_kesa/screens/guru/guru_main_screen.dart';
 import 'package:si_kesa/screens/wali/siswa_main_screen.dart';
 import 'package:si_kesa/services/auth_service.dart';
+import 'package:si_kesa/services/locale_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
+import 'package:si_kesa/widgets/loading_indicator.dart';
 
-/// Layar pertama aplikasi. Menampilkan logo sebentar sambil mengecek sesi:
+/// Layar pertama aplikasi. Menampilkan logo dengan font Poppins sambil mengecek sesi:
 /// ada token Guru -> portal Guru, ada token Wali -> portal Wali, selain itu ke login.
-/// Token yang sudah mati ketahuan di layar berikutnya (401 -> kembali ke Login).
-class SplashScreen extends StatefulWidget {  // layar pembuka saat aplikasi dijalankan
-  const SplashScreen({super.key});  // konstruktor layar splash
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();  // buat state layar splash
+  State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>  // pengelola state layar splash
-    with SingleTickerProviderStateMixin {  // penyedia ticker untuk satu animasi
-  /// Lama minimal splash tampil (ubah di sini kalau mau lebih cepat/lambat).
-  static const Duration _durasiMinimal = Duration(milliseconds: 2500);  // batas waktu minimal tampilan splash
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  static const Duration _durasiMinimal = Duration(milliseconds: 2400);
 
-  late final AnimationController _anim = AnimationController(  // pengatur animasi masuk logo
+  late final AnimationController _anim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  )..forward();  // langsung jalankan animasi saat dibuat
+    duration: const Duration(milliseconds: 1100),
+  )..forward();
 
-  late final Animation<double> _fade =  // animasi transparansi muncul perlahan
+  late final Animation<double> _fade =
       CurvedAnimation(parent: _anim, curve: Curves.easeOut);
-  late final Animation<double> _skala = Tween<double>(begin: 0.8, end: 1.0)  // animasi skala membesar dari 0.8 ke 1
+  late final Animation<double> _skala = Tween<double>(begin: 0.82, end: 1.0)
       .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutBack));
 
   @override
-  void initState() {  // inisialisasi state saat layar mulai tampil
-    super.initState();  // jalankan inisialisasi bawaan Flutter
-    _lanjut();  // mulai cek sesi dan navigasi berikutnya
+  void initState() {
+    super.initState();
+    _lanjut();
   }
 
-  Future<void> _lanjut() async {  // cek status login lalu arahkan ke layar tujuan
-    // Cek sesi dan tunggu durasi minimal berjalan bersamaan.
-    final cekSesi = AuthService.peran().then<Peran?>((p) => p, onError: (_) => null);  // ambil peran tersimpan atau null jika gagal
-    await Future<void>.delayed(_durasiMinimal);  // tunggu minimal durasi splash selesai
-    final peran = await cekSesi;  // tunggu hasil pengecekan sesi selesai
-    if (!mounted) return;  // batal navigasi jika layar sudah ditutup
+  Future<void> _lanjut() async {
+    final cekSesi = AuthService.peran().then<Peran?>((p) => p, onError: (_) => null);
+    await Future<void>.delayed(_durasiMinimal);
+    final peran = await cekSesi;
+    if (peran != null) {
+      await NotifikasiAppService.instance.muatUntuk(peran);
+    }
+    if (!mounted) return;
 
-    final Widget tujuan = switch (peran) {  // tentukan halaman tujuan berdasarkan peran
-      Peran.guru => const GuruMainScreen(),  // arahkan ke beranda utama guru
-      Peran.wali => const SiswaMainScreen(),  // arahkan ke beranda utama wali siswa
-      null => const LoginScreen(),  // arahkan ke layar login jika belum masuk
+    final Widget tujuan = switch (peran) {
+      Peran.guru => const GuruMainScreen(),
+      Peran.wali => const SiswaMainScreen(),
+      null => const LoginScreen(),
     };
 
-    Navigator.of(context).pushReplacement(  // ganti layar splash dengan halaman tujuan
-      PageRouteBuilder<void>(  // rute khusus dengan transisi pudar
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (_, __, ___) => tujuan,  // kembalikan widget halaman tujuan
-        transitionsBuilder: (_, animation, __, child) =>  // bangun animasi transisi antar layar
-            FadeTransition(opacity: animation, child: child),  // efek pudar masuk ke halaman berikutnya
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 480),
+        pageBuilder: (context, animation, secondaryAnimation) => tujuan,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+            FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
 
   @override
-  void dispose() {  // bersihkan resource saat layar ditutup
-    _anim.dispose();  // hentikan dan bebaskan controller animasi
-    super.dispose();  // jalankan pembersihan bawaan Flutter
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan layar splash
-    return Scaffold(  // kerangka utama layar splash
-      body: Container(  // wadah latar belakang layar penuh
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
         width: double.infinity,
         height: double.infinity,
         decoration: const BoxDecoration(
-          gradient: LinearGradient(  // gradasi hijau khas aplikasi
+          gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [AppColors.headerGreen, Color(0xFF3F4C27)],
           ),
         ),
-        child: SafeArea(  // hindari tumpang tindih dengan area sistem
+        child: SafeArea(
           child: Column(
             children: [
               Expanded(
                 child: Center(
-                  child: FadeTransition(  // terapkan animasi pudar pada logo
-                    opacity: _fade,
-                    child: ScaleTransition(  // terapkan animasi skala pada logo
-                      scale: _skala,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Image.asset(  // tampilkan gambar logo sekolah
-                            'assets/images/logo_sekolah.png',
-                            height: 110,
-                            cacheHeight: 330,
-                          ),
-                          const SizedBox(height: 20),
-                          const Text(  // teks nama singkat aplikasi
-                            'SI-KESA',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 30,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 3,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    child: FadeTransition(
+                      opacity: _fade,
+                      child: ScaleTransition(
+                        scale: _skala,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Image.asset(
+                              'assets/images/logo_sekolah.png',
+                              height: 112,
+                              cacheHeight: 336,
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(  // teks nama resmi sekolah
-                            'SD Negeri Kedungsari 1',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
+                            const SizedBox(height: 20),
+                            const Text(
+                              'SI-KESA',
+                              style: TextStyle(
+                                fontFamily: 'Poppins',
+                                color: Colors.white,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 3,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            const Text(
+                              'SD Negeri Kedungsari 1',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Poppins',
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr(
+                                'Sistem Informasi Akademik Sekolah',
+                                'School Academic Information System',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Poppins',
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-              FadeTransition(  // animasi pudar untuk indikator memuat
+              FadeTransition(
                 opacity: _fade,
                 child: const Padding(
-                  padding: EdgeInsets.only(bottom: 48),
-                  child: SizedBox(
-                    width: 26,
-                    height: 26,
-                    child: CircularProgressIndicator(  // indikator proses pengecekan sesi
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.navActive),
-                    ),
-                  ),
+                  padding: EdgeInsets.only(bottom: 44),
+                  child: LoadingIndicator.small(size: 38),
                 ),
               ),
             ],

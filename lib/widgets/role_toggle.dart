@@ -1,55 +1,65 @@
 import 'package:flutter/material.dart';
 import 'package:si_kesa/config/theme_config.dart';
+import 'package:si_kesa/services/locale_service.dart';
 
-enum LoginRole { guru, wali }  // pilihan peran login antara guru dan wali/siswa
+enum LoginRole { guru, wali }
 
-class RoleToggle extends StatelessWidget {  // sakelar pemilih peran login Guru atau Siswa
-  final LoginRole selected;  // peran yang sedang dipilih saat ini
-  final ValueChanged<LoginRole> onChanged;  // callback saat pilihan peran berubah
+class RoleToggle extends StatelessWidget {
+  final LoginRole selected;
+  final ValueChanged<LoginRole> onChanged;
 
-  const RoleToggle({  // konstruktor toggle peran login
+  const RoleToggle({
     super.key,
     required this.selected,
     required this.onChanged,
   });
 
   @override
-  Widget build(BuildContext context) {  // bangun tampilan wadah toggle peran
-    return Container(  // bingkai luar toggle berbentuk kapsul membulat
+  Widget build(BuildContext context) {
+    return Container(
       height: 56,
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: AppColors.toggleBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: Row(  // tampilkan dua tab peran berdampingan
+      child: Row(
         children: [
-          _item('Guru', LoginRole.guru),  // tab login sebagai guru
-          _item('Siswa', LoginRole.wali),  // tab login sebagai siswa/wali
+          _item(AppStrings.t('Guru'), LoginRole.guru),
+          _item(AppStrings.t('Siswa'), LoginRole.wali),
         ],
       ),
     );
   }
 
-  Widget _item(String label, LoginRole role) {  // buat satu tombol tab peran
-    final active = selected == role;  // cek apakah tab ini sedang aktif
+  Widget _item(String label, LoginRole role) {
+    final active = selected == role;
     return Expanded(
-      child: GestureDetector(  // deteksi ketukan di seluruh area tab
+      child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => onChanged(role),  // kirim peran terpilih ke parent
-        child: AnimatedContainer(  // transisi halus warna latar saat berpindah tab
-          duration: const Duration(milliseconds: 200),
+        onTap: () => onChanged(role),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: active ? AppColors.primary : Colors.transparent,  // beri warna utama pada tab aktif
+            color: active ? AppColors.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Text(  // label nama peran pada tab
+          child: Text(
             label,
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+              fontFamily: 'Poppins',
+              fontSize: 15.5,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
               color: active ? AppColors.white : AppColors.textTab,
             ),
           ),

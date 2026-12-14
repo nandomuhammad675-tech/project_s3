@@ -5,7 +5,11 @@ import 'package:si_kesa/models/absensi_guru_model.dart';
 import 'package:si_kesa/models/absensi_model.dart';
 import 'package:si_kesa/services/absensi_service.dart';
 import 'package:si_kesa/services/api_client.dart';
+import 'package:si_kesa/services/locale_service.dart';
+import 'package:si_kesa/services/notifikasi_app_service.dart';
 import 'package:si_kesa/utils/date_formatter.dart';
+import 'package:si_kesa/widgets/app_calendar_dialog.dart';
+import 'package:si_kesa/widgets/app_dialog.dart';
 import 'package:si_kesa/widgets/empty_state.dart';
 import 'package:si_kesa/widgets/error_state.dart';
 import 'package:si_kesa/widgets/layar_berheader.dart';
@@ -124,11 +128,10 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
 
   Future<void> _pilihTanggal() async {
     if (_menyimpan) return;
-    final dipilih = await showDatePicker(
-      context: context,
+    final dipilih = await tampilkanKalenderAplikasi(
+      context,
       initialDate: _tanggal,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      judul: tr('Pilih Tanggal Absensi', 'Select Attendance Date'),
     );
     if (dipilih == null || !mounted) return;
     setState(() => _tanggal = _tanpaJam(dipilih));
@@ -145,19 +148,21 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
 
   Future<bool?> _konfirmasi(int belum, bool masaDepan) {
     final baris = <String>[
-      if (belum > 0) '$belum siswa belum diisi dan tidak akan disimpan.',
-      if (masaDepan) 'Tanggal ini ada di masa depan.',
+      if (belum > 0)
+        tr(
+          '$belum siswa belum diisi dan tidak akan disimpan.',
+          '$belum students are not filled and will not be saved.',
+        ),
+      if (masaDepan)
+        tr('Tanggal ini ada di masa depan.', 'This date is in the future.'),
     ];
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Simpan absensi?'),
-        content: Text(baris.join('\n')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Simpan')),
-        ],
-      ),
+    return tampilkanDialogKonfirmasi(
+      context,
+      judul: tr('Simpan Absensi?', 'Save Attendance?'),
+      pesan: baris.join('\n'),
+      labelKonfirmasi: AppStrings.t('Simpan'),
+      tipe: TipeDialog.konfirmasi,
+      ikon: Icons.fact_check_rounded,
     );
   }
 
@@ -219,7 +224,18 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
         _menyimpan = false;
         _perluCekUlang = false;
       });
-      _pesan('Absensi tersimpan', jenis: JenisNotifikasi.berhasil);
+      _pesan(
+        tr('Absensi tersimpan.', 'Attendance saved.'),
+        jenis: JenisNotifikasi.berhasil,
+      );
+      NotifikasiAppService.instance.kirim(
+        judul: tr('Absensi Tersimpan', 'Attendance Saved'),
+        pesan: tr(
+          'Absensi tanggal ${DateFormatter.lengkap(_tanggal)} telah berhasil dicatat (${isi.length} siswa).',
+          'Attendance for ${DateFormatter.lengkap(_tanggal)} has been saved (${isi.length} students).',
+        ),
+        kategori: 'absensi',
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
       final jaringan = e.statusCode == null || e.statusCode! >= 500;
@@ -281,46 +297,52 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
         ? _siswa
         : _siswa.where((s) => s.nama.toLowerCase().contains(kata)).toList();
 
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(16, tinggiHeader + 16, 16, 20),
-      children: [
-        _kartuTanggal(),
-        const SizedBox(height: 18),
-        const Text(
-          'Ringkasan Kehadiran',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textDark),
-        ),
-        const SizedBox(height: 10),
-        _ringkasan(),
-        const SizedBox(height: 16),
-        _kolomCari(),
-        const SizedBox(height: 14),
-        if (_memuatTanggal)
-          const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: LoadingIndicator())
-        else if (_galatTanggal != null)
-          ErrorState(message: _galatTanggal!, onRetry: _muat)
-        else if (_libur)
-          _bannerLibur()
-        else ...[
-          if (_terkunci) ...[
-            _bannerTerkunci(),
-            const SizedBox(height: 12),
-          ] else ...[
-            Align(alignment: Alignment.centerRight, child: _tombolSemuaHadir()),
-            const SizedBox(height: 12),
+    return RefreshIndicator(
+      color: AppColors.primary,
+      edgeOffset: tinggiHeader,
+      onRefresh: () => _muat(),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(16, tinggiHeader + 16, 16, 20),
+        children: [
+          _kartuTanggal(),
+          const SizedBox(height: 18),
+          const Text(
+            'Ringkasan Kehadiran',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textDark),
+          ),
+          const SizedBox(height: 10),
+          _ringkasan(),
+          const SizedBox(height: 16),
+          _kolomCari(),
+          const SizedBox(height: 14),
+          if (_memuatTanggal)
+            const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: LoadingIndicator())
+          else if (_galatTanggal != null)
+            ErrorState(message: _galatTanggal!, onRetry: _muat)
+          else if (_libur)
+            _bannerLibur()
+          else ...[
+            if (_terkunci) ...[
+              _bannerTerkunci(),
+              const SizedBox(height: 12),
+            ] else ...[
+              Align(alignment: Alignment.centerRight, child: _tombolSemuaHadir()),
+              const SizedBox(height: 12),
+            ],
+            if (tampil.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(
+                  child: Text('Siswa tidak ditemukan.', style: TextStyle(color: AppColors.textMuted)),
+                ),
+              )
+            else
+              for (final s in tampil) _kartuSiswa(s),
           ],
-          if (tampil.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: Text('Siswa tidak ditemukan.', style: TextStyle(color: AppColors.textMuted)),
-              ),
-            )
-          else
-            for (final s in tampil) _kartuSiswa(s),
         ],
-      ],
+      ),
     );
   }
 
@@ -410,7 +432,7 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
         const SizedBox(width: 10),
         kotak('Sakit', _hitung(StatusKehadiran.sakit), AppColors.accentBlue),
         const SizedBox(width: 10),
-        kotak('Alfa', _hitung(StatusKehadiran.alpa), AppColors.accentRed),
+        kotak('Alpa', _hitung(StatusKehadiran.alpa), AppColors.accentRed),
       ],
     );
   }
@@ -662,11 +684,7 @@ class _AbsensiGuruScreenState extends State<AbsensiGuruScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   child: _menyimpan
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                        )
+                      ? const LoadingIndicator.small(size: 24)
                       : Text(
                           _sudahAda ? 'Perbarui' : 'Simpan',
                           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),

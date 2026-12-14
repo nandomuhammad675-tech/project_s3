@@ -1,6 +1,16 @@
 /// Status satu jadwal pada satu tanggal (dihitung di aplikasi, bukan dari server).
 enum StatusJadwal { selesai, berlangsung, menunggu, akanDatang }
 
+/// Ubah singkatan "JP 1" / "JP" dari server menjadi "Jadwal Pelajaran 1" / "Jadwal Pelajaran".
+String formatLabelSlot(String raw) {
+  final t = raw.trim();
+  if (t.isEmpty) return '';
+  return t.replaceFirst(
+    RegExp(r'^JP\b', caseSensitive: false),
+    'Jadwal Pelajaran',
+  );
+}
+
 /// Master slot jam pelajaran (JP 1..terakhir + istirahat) yang dikelola Admin.
 class SlotJamModel {
   final int id;
@@ -21,6 +31,7 @@ class SlotJamModel {
 
   bool get isIstirahat => jenis == 'istirahat';
   String get rentangJam => '$jamMulai - $jamSelesai';
+  String get labelTampilSlot => formatLabelSlot(namaSlot);
 
   factory SlotJamModel.fromJson(Map<String, dynamic> j) => SlotJamModel(
         id: _angka(j['id_slot']),
@@ -73,6 +84,10 @@ class JadwalModel {
   });
 
   bool get isGuruMapel => jenisPengampu == 'guru_mapel';
+  String? get labelTampilSlot {
+    if (namaSlot == null || namaSlot!.trim().isEmpty) return null;
+    return formatLabelSlot(namaSlot!);
+  }
 
   factory JadwalModel.fromJson(Map<String, dynamic> j) {
     final m = j['mapel'];
